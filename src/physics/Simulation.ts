@@ -1,0 +1,121 @@
+import type { CarState, SimConfig, StepResult, FailureKind } from './types';
+import type { Track3D } from './Track3D';
+import { velocityVerletStep } from './integrator';
+import { normalForceMag } from './forces';
+import { makeCar } from './Car';
+
+export interface SimOptions {
+  // Arc-length window(s) where the car threads the INSIDE of a loop. There the
+  // track can only push toward the centre of curvature; if the required normal
+  // force goes negative the car leaves the track (loop-top-detach).
+  //
+  // Outside any loop region the track is treated as bilateral support (a hill
+  // or valley the car rides on), so gentle crests in the energy-conservation
+  // levels never spuriously "detach". A loop top and a hill crest have the
+  // same Frenet frame but opposite constraints, so which side the car rides on
+  // is a property of the track design, supplied here — not guessable pointwise.
+  loopRegion?: (s: number) => boolean;
+  // Optional goal arc-length; reaching it ends the run successfully and lets
+  // the stall detector report 'insufficient-energy-to-summit' if the car
+  // reverses before getting there.
+  goalS?: number;
+  // Optional track-applied tangential force (N) vs arc length: + forward
+  // (booster), - opposing +s (brake). Non-conservative external work, so
+  // KE+PE+eThermal changes by exactly ∫F·ds (energy injected/removed).
+  appliedForce?: (s: number) => number;
+}
+
+export class Simulation {
+  state: CarState;
+  failure: FailureKind | null = null;
+  done = false;
+  t = 0;
+  private opts: SimOptions;
+
+  constructor(
+    public track: Track3D,
+    public cfg: SimConfig,
+    s0 = 0,
+    v0 = 0,
+    opts: SimOptions = {},
+  ) {
+    this.state = makeCar(s0, v0);
+    this.opts = opts;
+  }
+
+  // Signed normal force for the inside-of-loop constraint. The Frenet normal N
+  // points toward the centre of curvature; on the inside of a loop the track
+  // pushes the car in +N. Newton's 2nd law along N:
+  //   N_track + (gravity . N) = m v^2 kappa
+  //   N_track = m v^2 kappa + m g N_y     (gravity = (0, -mg, 0))
+  // N_track < 0 would require the track to pull -> contact lost.
+  private signedNormal(st: CarState): number {
+    const f = this.track.frameAt(st.s);
+    const centripetal = this.cfg.mass * st.v * st.v * f.kappa;
+    const gComp = this.cfg.mass * this.cfg.g * f.N[1];
+    return centripetal + gComp;
+  }
+
+  step(dt: number): StepResult {
+    const prev = this.state;
+    const next = velocityVerletStep(
+      this.track,
+      prev,
+      dt,
+      this.cfg,
+      this.opts.appliedForce,
+    );
+    const f = this.track.frameAt(next.s);
+    const Nmag = normalForceMag(f, next.v, this.cfg);
+    const gForce = Nmag / (this.cfg.mass * this.cfg.g);
+
+    let failure: FailureKind | null = null;
+    const inLoop = this.opts.loopRegion?.(next.s) ?? false;
+
+    if (next.s >= this.track.length || next.s <= 0) {
+      // Reaching an explicit goal is success, not a failure.
+      const reachedGoal =
+        this.opts.goalS !== undefined && next.s >= this.opts.goalS;
+      if (!reachedGoal) failure = 'exceeded-track-end';
+      this.done = true;
+    } else if (
+      inLoop &&
+      this.signedNormal(next) < -this.cfg.mass * this.cfg.g * 1e-3
+    ) {
+      // Deadband: treat a sub-milli-g "negative" normal force as numerical
+      // zero, not physical detachment. At exactly the critical loop speed
+      // N_top = 0; integration noise is ~1e-4 N while a real energy deficit
+      // (e.g. releasing below 2.5*rho) is orders of magnitude larger.
+      failure = 'loop-top-detach';
+      this.done = true;
+    } else if (gForce > 6) {
+      failure = 'excessive-g-force';
+    } else if (
+      this.opts.goalS !== undefined &&
+      Math.sign(next.v) !== Math.sign(prev.v) &&
+      prev.v !== 0 &&
+      next.s < this.opts.goalS
+    ) {
+      // Velocity reversed before the goal: the car stalled on a rise.
+      failure = 'insufficient-energy-to-summit';
+      this.done = true;
+    } else if (
+      this.opts.goalS !== undefined &&
+      next.s >= this.opts.goalS
+    ) {
+      this.done = true;
+    }
+
+    this.state = next;
+    this.failure = failure;
+    this.t += dt;
+    return {
+      state: next,
+      frame: f,
+      normalForce: Nmag,
+      accel: (next.v - prev.v) / dt,
+      gForce,
+      failure,
+    };
+  }
+}

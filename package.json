@@ -1,0 +1,22 @@
+{
+  "name": "rollercoaster-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5051 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/three": "^0.160.0",
+    "three": "^0.160.1",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5"
+  },
+  "dependencies": {
+    "uplot": "^1.6.30"
+  }
+}

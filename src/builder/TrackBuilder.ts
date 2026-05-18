@@ -1,0 +1,159 @@
+import type { Vec3 } from '../physics/vec3';
+import { add, scale, unit } from '../physics/vec3';
+import type { Frame } from './frame';
+import type { PieceKind } from './pieces';
+import { PIECES, pieceDefault } from './pieces';
+
+export interface PieceInstance {
+  kind: PieceKind;
+  params: Record<string, number>;
+}
+
+export interface CompiledTrack {
+  controlPoints: Vec3[];
+  ups: Vec3[]; // one per control point
+  // controlPoints index of each piece's last point, aligned 1:1 with list().
+  // Lets the editor place a drag handle exactly on a selected piece's end.
+  pieceEnds: number[];
+  length: number;
+  loopSpans: [number, number][]; // arc-length windows of loop pieces
+  endFrame: Frame;
+  upAt: (s: number) => Vec3;
+  appliedForceAt: (s: number) => number;
+}
+
+// Holds the ordered piece list and folds it into the geometry the unchanged
+// physics core consumes. Pure (zero Three.js) and unit-testable.
+export class TrackBuilder {
+  private pieces: PieceInstance[] = [];
+
+  constructor(private startFrame: Frame) {
+    this.pieces.push({ kind: 'start', params: {} });
+  }
+
+  list(): readonly PieceInstance[] {
+    return this.pieces;
+  }
+  // Indices of editable pieces (everything except the seeded start marker).
+  add(kind: PieceKind): void {
+    // Keep the goal marker (if any) last.
+    const goalIdx = this.pieces.findIndex((p) => p.kind === 'goal');
+    const inst = { kind, params: pieceDefault(kind) };
+    if (goalIdx >= 0) this.pieces.splice(goalIdx, 0, inst);
+    else this.pieces.push(inst);
+  }
+  removeLast(): void {
+    // Remove the last non-start, non-goal piece.
+    for (let i = this.pieces.length - 1; i >= 0; i--) {
+      const k = this.pieces[i]!.kind;
+      if (k !== 'start' && k !== 'goal') {
+        this.pieces.splice(i, 1);
+        return;
+      }
+    }
+  }
+  removeAt(i: number): void {
+    const k = this.pieces[i]?.kind;
+    if (!k || k === 'start' || k === 'goal') return;
+    this.pieces.splice(i, 1);
+  }
+  setParam(i: number, key: string, val: number): void {
+    const inst = this.pieces[i];
+    if (inst) inst.params[key] = val;
+  }
+  ensureGoal(): void {
+    if (!this.pieces.some((p) => p.kind === 'goal'))
+      this.pieces.push({ kind: 'goal', params: {} });
+  }
+  count(): number {
+    return this.pieces.filter(
+      (p) => p.kind !== 'start' && p.kind !== 'goal',
+    ).length;
+  }
+
+  compile(): CompiledTrack {
+    let frame = this.startFrame;
+    const points: Vec3[] = [];
+    const ups: Vec3[] = [];
+    const pieceEnds: number[] = []; // last controlPoints index per piece
+    const cumLen: number[] = []; // cumulative arc length at each control point
+    const loopSpans: [number, number][] = [];
+    const forces: { from: number; to: number; n: number }[] = [];
+    let total = 0;
+
+    for (const inst of this.pieces) {
+      const r = PIECES[inst.kind].emit(frame, inst.params);
+      const startLen = total;
+      // First point of a piece coincides with the previous piece's end —
+      // drop it after the first piece to avoid zero-length spline segments.
+      const startIdx = points.length === 0 ? 0 : 1;
+      for (let i = startIdx; i < r.points.length; i++) {
+        points.push(r.points[i]!);
+        ups.push(r.ups[i] ?? frame.up);
+        cumLen.push(total + estLen(r, i));
+      }
+      pieceEnds.push(Math.max(0, points.length - 1));
+      total += r.length;
+      if (r.isLoop) loopSpans.push([startLen, total]);
+      if (r.force !== undefined && r.length > 0)
+        forces.push({ from: startLen, to: total, n: r.force });
+      frame = r.end;
+    }
+    if (points.length < 2) {
+      // Degenerate (only start/goal markers) — emit a tiny stub so Track3D is
+      // valid; the level still won't be satisfiable until pieces are added.
+      points.push(add(this.startFrame.pos, scale(this.startFrame.dir, 1)));
+      ups.push(this.startFrame.up);
+      cumLen.push(1);
+      total = Math.max(total, 1);
+    }
+
+    const upAt = (s: number): Vec3 => {
+      const sc = clamp(s, 0, total);
+      let lo = 0;
+      for (let i = 1; i < cumLen.length; i++) {
+        if (cumLen[i]! >= sc) {
+          lo = i - 1;
+          break;
+        }
+        lo = i;
+      }
+      const hi = Math.min(lo + 1, ups.length - 1);
+      const a = cumLen[lo] ?? 0;
+      const b = cumLen[hi] ?? a + 1;
+      const t = b > a ? (sc - a) / (b - a) : 0;
+      const ua = ups[lo]!;
+      const ub = ups[hi]!;
+      return unit([
+        ua[0] + (ub[0] - ua[0]) * t,
+        ua[1] + (ub[1] - ua[1]) * t,
+        ua[2] + (ub[2] - ua[2]) * t,
+      ]);
+    };
+    const appliedForceAt = (s: number): number => {
+      let f = 0;
+      for (const w of forces) if (s >= w.from && s <= w.to) f += w.n;
+      return f;
+    };
+
+    return {
+      controlPoints: points,
+      ups,
+      pieceEnds,
+      length: total,
+      loopSpans,
+      endFrame: frame,
+      upAt,
+      appliedForceAt,
+    };
+  }
+}
+
+function estLen(r: { points: Vec3[]; length: number }, i: number): number {
+  // Approximate cumulative length within a piece by point fraction (control
+  // points are emitted at near-uniform spacing by frame.ts).
+  const n = r.points.length - 1;
+  return n > 0 ? (r.length * i) / n : 0;
+}
+const clamp = (x: number, lo: number, hi: number): number =>
+  x < lo ? lo : x > hi ? hi : x;
