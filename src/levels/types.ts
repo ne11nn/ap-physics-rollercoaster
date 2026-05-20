@@ -29,7 +29,13 @@ export type Requirement =
   | { kind: 'uses-brake' }
   | { kind: 'uses-booster' }
   | { kind: 'max-g'; value: number }
-  | { kind: 'complete-loop' }; // a loop present AND not detached at the top
+  | { kind: 'complete-loop' } // a loop present AND not detached at the top
+  // Precise end-state requirements. Tolerance is absolute (same units as target).
+  | { kind: 'final-velocity'; target: number; tolerance: number }
+  | { kind: 'final-ke'; target: number; tolerance: number }
+  | { kind: 'speed-at-gate'; gateId: string; target: number; tolerance: number }
+  | { kind: 'clear-gap'; catchZoneId: string }
+  | { kind: 'energy-lost'; target: number; tolerance: number };
 
 export interface Level {
   id: number;
@@ -95,6 +101,8 @@ export function evaluateRequirements(
   return level.requirements.map((req): RequirementStatus => {
     let met = false;
     let label = '';
+    let measured: number | undefined;
+    let delta: number | undefined;
     switch (req.kind) {
       case 'reach-goal':
         label = 'Cart reaches the goal';
@@ -124,7 +132,41 @@ export function evaluateRequirements(
         label = `Rider g-force stays under ${req.value} g`;
         met = run.reachedGoal && run.maxGForce <= req.value;
         break;
+      case 'final-velocity':
+        label = `Arrive at goal with v = ${req.target} ± ${req.tolerance} m/s`;
+        measured = run.finalV;
+        delta = measured - req.target;
+        met = run.reachedGoal && Math.abs(delta) <= req.tolerance;
+        break;
+      case 'final-ke':
+        label = `Arrive at goal with KE = ${req.target} ± ${req.tolerance} J`;
+        measured = run.finalKE;
+        delta = measured - req.target;
+        met = run.reachedGoal && Math.abs(delta) <= req.tolerance;
+        break;
+      case 'speed-at-gate': {
+        label = `Pass gate '${req.gateId}' at v = ${req.target} ± ${req.tolerance} m/s`;
+        const v = run.gateSpeeds[req.gateId];
+        if (v === undefined) {
+          met = false;
+        } else {
+          measured = v;
+          delta = v - req.target;
+          met = Math.abs(delta) <= req.tolerance;
+        }
+        break;
+      }
+      case 'clear-gap':
+        label = `Clear the gap and land in catch zone '${req.catchZoneId}'`;
+        met = !!run.landedAt && !run.failure;
+        break;
+      case 'energy-lost':
+        label = `Total energy lost = ${req.target} ± ${req.tolerance} J`;
+        measured = run.energyLost;
+        delta = measured - req.target;
+        met = Math.abs(delta) <= req.tolerance;
+        break;
     }
-    return { req, label, met };
+    return { req, label, met, measured, delta };
   });
 }
