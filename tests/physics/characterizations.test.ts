@@ -3,6 +3,7 @@ import {
   type PhysicsCharacterization,
   evalVariableForce,
   renderLabel,
+  totalWork,
 } from '../../src/builder/characterizations';
 
 describe('PhysicsCharacterization', () => {
@@ -66,6 +67,24 @@ describe('PhysicsCharacterization', () => {
       expect(
         renderLabel({ kind: 'friction-zone', mu: 0.25, L: 8 }),
       ).toMatch(/μ = 0\.25.*L = 8/);
+    });
+  });
+
+  describe('totalWork', () => {
+    it('linear: W = F0·L/2', () => {
+      expect(
+        totalWork({ kind: 'variable-force', shape: 'linear', F0: 50, L: 8 }),
+      ).toBeCloseTo(200);
+    });
+    it('sinusoidal: W = 2·F0·L/π', () => {
+      expect(
+        totalWork({ kind: 'variable-force', shape: 'sinusoidal', F0: 30, L: 10 }),
+      ).toBeCloseTo((2 * 30 * 10) / Math.PI);
+    });
+    it('quadratic: W = 2·F0·L/3', () => {
+      expect(
+        totalWork({ kind: 'variable-force', shape: 'quadratic', F0: 60, L: 6 }),
+      ).toBeCloseTo((2 * 60 * 6) / 3);
     });
   });
 });
