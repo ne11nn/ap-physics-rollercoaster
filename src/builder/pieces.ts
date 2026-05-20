@@ -17,6 +17,8 @@ export type PieceKind =
   | 'banked'
   | 'brake'
   | 'booster'
+  | 'var-booster'
+  | 'var-brake'
   | 'goal';
 
 export interface PieceParam {
@@ -193,6 +195,28 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       ...sampleStraight(f, g(p, 'length', 12)),
       force: Math.abs(g(p, 'force', 1200)),
     }),
+  },
+
+  // Variable booster / brake: the actual F(s) law comes from the piece
+  // instance's PhysicsCharacterization (read by TrackBuilder.appliedForceAt).
+  // These params are only for tuning when no characterization is attached.
+  'var-booster': {
+    kind: 'var-booster',
+    label: 'Variable Booster',
+    params: [
+      { key: 'length', label: 'Length L (m)', min: 4, max: 30, step: 1, default: 10 },
+      { key: 'F0', label: 'F0 (N)', min: 5, max: 200, step: 1, default: 50 },
+    ],
+    emit: (f, p) => sampleStraight(f, g(p, 'length', 10)),
+  },
+  'var-brake': {
+    kind: 'var-brake',
+    label: 'Variable Brake',
+    params: [
+      { key: 'length', label: 'Length L (m)', min: 4, max: 30, step: 1, default: 10 },
+      { key: 'F0', label: 'F0 (N)', min: 5, max: 200, step: 1, default: 50 },
+    ],
+    emit: (f, p) => sampleStraight(f, g(p, 'length', 10)),
   },
 };
 
