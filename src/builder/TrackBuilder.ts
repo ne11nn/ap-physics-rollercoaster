@@ -4,6 +4,7 @@ import type { Frame } from './frame';
 import type { PieceKind } from './pieces';
 import { PIECES, pieceDefault } from './pieces';
 import type { PhysicsCharacterization } from './characterizations';
+import { evalVariableForce } from './characterizations';
 
 export interface PieceInstance {
   kind: PieceKind;
@@ -81,6 +82,11 @@ export class TrackBuilder {
     const cumLen: number[] = []; // cumulative arc length at each control point
     const loopSpans: [number, number][] = [];
     const forces: { from: number; to: number; n: number }[] = [];
+    const variableForces: {
+      from: number;
+      to: number;
+      evalAt: (sGlobal: number) => number;
+    }[] = [];
     let total = 0;
 
     for (const inst of this.pieces) {
@@ -99,6 +105,21 @@ export class TrackBuilder {
       if (r.isLoop) loopSpans.push([startLen, total]);
       if (r.force !== undefined && r.length > 0)
         forces.push({ from: startLen, to: total, n: r.force });
+      if (
+        inst.characterization?.kind === 'variable-force' &&
+        r.length > 0
+      ) {
+        const c = inst.characterization;
+        // var-brake opposes +s; var-booster pushes forward.
+        const sign = inst.kind === 'var-brake' ? -1 : 1;
+        const pieceStart = startLen;
+        variableForces.push({
+          from: startLen,
+          to: total,
+          evalAt: (sGlobal: number) =>
+            sign * evalVariableForce(c, sGlobal - pieceStart),
+        });
+      }
       frame = r.end;
     }
     if (points.length < 2) {
@@ -135,6 +156,8 @@ export class TrackBuilder {
     const appliedForceAt = (s: number): number => {
       let f = 0;
       for (const w of forces) if (s >= w.from && s <= w.to) f += w.n;
+      for (const w of variableForces)
+        if (s >= w.from && s <= w.to) f += w.evalAt(s);
       return f;
     };
 
