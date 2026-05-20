@@ -53,12 +53,20 @@ export interface RunResult {
   maxGForce: number;
   loopDetached: boolean; // true if a loop-top-detach occurred
   failure: string | null;
+  // Precise end-state measurements for the new requirement variants.
+  finalV: number; // m/s at termination
+  finalKE: number; // J at termination
+  gateSpeeds: Record<string, number>; // gateId -> measured v at gate (m/s)
+  landedAt?: [number, number, number]; // world coords when ballistic phase ends
+  energyLost: number; // total non-conservative energy loss over the run (J)
 }
 
 export interface RequirementStatus {
   req: Requirement;
   label: string;
   met: boolean;
+  measured?: number; // value the cart actually achieved (when relevant)
+  delta?: number; // signed (measured - target); + = overshot, - = undershot
 }
 
 const hasPiece = (b: TrackBuilder, k: PieceKind): boolean =>

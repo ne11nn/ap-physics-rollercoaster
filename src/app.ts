@@ -401,6 +401,10 @@ export class Game {
       maxGForce: this.maxG,
       loopDetached: this.lastFailure === 'loop-top-detach',
       failure: this.lastFailure,
+      finalV: 0,
+      finalKE: 0,
+      gateSpeeds: {},
+      energyLost: 0,
     };
   }
   private lastReached = false;

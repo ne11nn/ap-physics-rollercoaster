@@ -31,6 +31,10 @@ describe('evaluateRequirements', () => {
       maxGForce: 4.2,
       loopDetached: false,
       failure: null,
+      finalV: 0,
+      finalKE: 0,
+      gateSpeeds: {},
+      energyLost: 0,
     };
     const lvl = baseLevel([
       { kind: 'reach-goal' },
@@ -51,6 +55,10 @@ describe('evaluateRequirements', () => {
       maxGForce: 7.5,
       loopDetached: true,
       failure: 'loop-top-detach',
+      finalV: 0,
+      finalKE: 0,
+      gateSpeeds: {},
+      energyLost: 0,
     };
     const lvl = baseLevel([
       { kind: 'complete-loop' },
@@ -73,6 +81,10 @@ describe('evaluateRequirements', () => {
       maxGForce: 2,
       loopDetached: false,
       failure: null,
+      finalV: 0,
+      finalKE: 0,
+      gateSpeeds: {},
+      energyLost: 0,
     };
     const lvl = baseLevel([{ kind: 'has-peak' }, { kind: 'uses-brake' }]);
     const st = evaluateRequirements(lvl, b, c, run);
