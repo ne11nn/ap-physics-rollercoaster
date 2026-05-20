@@ -20,6 +20,7 @@ export type PieceKind =
   | 'var-booster'
   | 'var-brake'
   | 'spring-launcher'
+  | 'friction-zone'
   | 'goal';
 
 export interface PieceParam {
@@ -231,6 +232,19 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       { key: 'compression', label: 'Compression x (m)', min: 0, max: 1, step: 0.01, default: 0.5 },
     ],
     emit: (f) => marker(f),
+  },
+
+  // Friction zone: a straight track segment that overrides the global mu over
+  // its arc-length span. mu/L can be set via params for ad-hoc placement, or
+  // via PhysicsCharacterization (which takes precedence when present).
+  'friction-zone': {
+    kind: 'friction-zone',
+    label: 'Friction Zone',
+    params: [
+      { key: 'length', label: 'Length L (m)', min: 4, max: 30, step: 1, default: 8 },
+      { key: 'mu', label: 'μ', min: 0.05, max: 0.6, step: 0.01, default: 0.25 },
+    ],
+    emit: (f, p) => sampleStraight(f, g(p, 'length', 8)),
   },
 };
 

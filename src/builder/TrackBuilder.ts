@@ -26,6 +26,10 @@ export interface CompiledTrack {
   // Spring launcher info, populated when a spring-launcher piece carries a
   // matching PhysicsCharacterization. v0 = x * sqrt(k / mass).
   springLauncher?: { k: number; x: number; v0: number };
+  // Returns the per-piece mu at arc-length s if a friction-zone covers s;
+  // null = use the global cfg.mu. Defaults to a function that always returns
+  // null so existing callers see no behaviour change.
+  muAt: (s: number) => number | null;
 }
 
 // Holds the ordered piece list and folds it into the geometry the unchanged
@@ -95,6 +99,7 @@ export class TrackBuilder {
       evalAt: (sGlobal: number) => number;
     }[] = [];
     let springLauncher: CompiledTrack['springLauncher'] = undefined;
+    const frictionZones: { from: number; to: number; mu: number }[] = [];
     let total = 0;
 
     for (const inst of this.pieces) {
@@ -137,6 +142,13 @@ export class TrackBuilder {
         const v0 = x * Math.sqrt(c.k / mass);
         springLauncher = { k: c.k, x, v0 };
       }
+      if (inst.kind === 'friction-zone' && r.length > 0) {
+        const mu =
+          inst.characterization?.kind === 'friction-zone'
+            ? inst.characterization.mu
+            : (inst.params.mu ?? 0.25);
+        frictionZones.push({ from: startLen, to: total, mu });
+      }
       frame = r.end;
     }
     if (points.length < 2) {
@@ -177,6 +189,10 @@ export class TrackBuilder {
         if (s >= w.from && s <= w.to) f += w.evalAt(s);
       return f;
     };
+    const muAt = (s: number): number | null => {
+      for (const z of frictionZones) if (s >= z.from && s <= z.to) return z.mu;
+      return null;
+    };
 
     return {
       controlPoints: points,
@@ -188,6 +204,7 @@ export class TrackBuilder {
       upAt,
       appliedForceAt,
       springLauncher,
+      muAt,
     };
   }
 }
