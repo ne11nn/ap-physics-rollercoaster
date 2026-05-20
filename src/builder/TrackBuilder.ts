@@ -3,10 +3,12 @@ import { add, scale, unit } from '../physics/vec3';
 import type { Frame } from './frame';
 import type { PieceKind } from './pieces';
 import { PIECES, pieceDefault } from './pieces';
+import type { PhysicsCharacterization } from './characterizations';
 
 export interface PieceInstance {
   kind: PieceKind;
   params: Record<string, number>;
+  characterization?: PhysicsCharacterization;
 }
 
 export interface CompiledTrack {
