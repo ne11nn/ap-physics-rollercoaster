@@ -26,5 +26,7 @@ export function diagnose(kind: FailureKind, d: Record<string, number>): string {
       return `Car reached the end of the track at v=${f(d.v)} m/s without meeting the goal. Extend the track or lower the starting energy.`;
     case 'excessive-g-force':
       return `Rider experienced ${f(d.gForce)} g at s=${f(d.s)} m (ρ≈${f(d.rho)} m). Above 6 g is unsafe. Reduce the speed there or increase the radius of curvature.`;
+    case 'landed-outside-catch':
+      return `Cart landed outside the catch zone (off by ${f(d.dist)} m). Adjust the release height to change the launch speed off the ramp so the projectile reaches the catch zone.`;
   }
 }

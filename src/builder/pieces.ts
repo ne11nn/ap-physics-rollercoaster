@@ -22,6 +22,7 @@ export type PieceKind =
   | 'spring-launcher'
   | 'friction-zone'
   | 'precise-loop'
+  | 'launch-ramp'
   | 'goal';
 
 export interface PieceParam {
@@ -262,6 +263,20 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       const r = sampleArc(f, g(p, 'radius', 6), 2 * Math.PI, 'pitch');
       return { ...r, isLoop: true };
     },
+  },
+
+  // Launch ramp: a short upward slope. When the cart reaches the end, the
+  // Simulation switches to ballistic phase (analytic constant-g projectile
+  // motion) and lands or fails based on whether it hits the catch zone
+  // specified in the PhysicsCharacterization.
+  'launch-ramp': {
+    kind: 'launch-ramp',
+    label: 'Launch Ramp',
+    params: [
+      { key: 'length', label: 'Length (m)', min: 4, max: 20, step: 1, default: 8 },
+      { key: 'grade', label: 'Ramp angle (°)', min: 5, max: 60, step: 1, default: 30 },
+    ],
+    emit: (f, p) => PIECES.slope.emit(f, p),
   },
 };
 

@@ -1,8 +1,10 @@
 import type { CarState, SimConfig, StepResult, FailureKind } from './types';
 import type { Track3D } from './Track3D';
+import type { Vec3 } from './vec3';
 import { velocityVerletStep } from './integrator';
 import { normalForceMag } from './forces';
 import { makeCar } from './Car';
+import { integrateBallistic } from './ballistic';
 
 export interface SimOptions {
   // Arc-length window(s) where the car threads the INSIDE of a loop. There the
@@ -27,6 +29,17 @@ export interface SimOptions {
   // precedence over cfg.mu; returning null means "use the global cfg.mu".
   // Used for friction-zone primitives that override mu over a span.
   muOverride?: (s: number) => number | null;
+  // Optional launch ramp. When the cart's arc-length reaches sEnd, Simulation
+  // swaps from track-bound integration to analytic ballistic motion and
+  // terminates the run (success if landing within catchRadius of catchPos,
+  // else failure with 'landed-outside-catch').
+  launchRamp?: {
+    sEnd: number;
+    pos: Vec3;
+    dir: Vec3;
+    catchPos: Vec3;
+    catchRadius: number;
+  };
 }
 
 export class Simulation {
@@ -34,6 +47,8 @@ export class Simulation {
   failure: FailureKind | null = null;
   done = false;
   t = 0;
+  // Populated when the cart leaves the launch ramp; samples are for rendering.
+  ballistic?: { samples: Vec3[]; landingPos: Vec3 };
   private opts: SimOptions;
 
   constructor(
@@ -76,6 +91,39 @@ export class Simulation {
 
     let failure: FailureKind | null = null;
     const inLoop = this.opts.loopRegion?.(next.s) ?? false;
+
+    // Ballistic phase swap: when the cart reaches the end of a launch ramp,
+    // swap from track-bound integration to analytic projectile motion.
+    if (
+      this.opts.launchRamp &&
+      !this.ballistic &&
+      next.s >= this.opts.launchRamp.sEnd
+    ) {
+      const lr = this.opts.launchRamp;
+      const v0Vec: Vec3 = [
+        next.v * lr.dir[0],
+        next.v * lr.dir[1],
+        next.v * lr.dir[2],
+      ];
+      const groundY = lr.catchPos[1];
+      const ball = integrateBallistic(lr.pos, v0Vec, this.cfg.g, groundY);
+      const dx = ball.r[0] - lr.catchPos[0];
+      const dz = ball.r[2] - lr.catchPos[2];
+      const dist = Math.sqrt(dx * dx + dz * dz);
+      this.ballistic = { samples: ball.samples, landingPos: ball.r };
+      this.done = true;
+      this.failure = dist > lr.catchRadius ? 'landed-outside-catch' : null;
+      this.state = next;
+      this.t += dt;
+      return {
+        state: next,
+        frame: f,
+        normalForce: 0,
+        accel: 0,
+        gForce: 0,
+        failure: this.failure,
+      };
+    }
 
     if (next.s >= this.track.length || next.s <= 0) {
       // Reaching an explicit goal is success, not a failure.

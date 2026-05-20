@@ -29,7 +29,8 @@ export type FailureKind =
   | 'loop-top-detach'
   | 'insufficient-energy-to-summit'
   | 'exceeded-track-end'
-  | 'excessive-g-force';
+  | 'excessive-g-force'
+  | 'landed-outside-catch';
 
 export interface StepResult {
   state: CarState;

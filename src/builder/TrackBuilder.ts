@@ -30,6 +30,16 @@ export interface CompiledTrack {
   // null = use the global cfg.mu. Defaults to a function that always returns
   // null so existing callers see no behaviour change.
   muAt: (s: number) => number | null;
+  // Launch ramp info, populated when a launch-ramp piece carries a matching
+  // PhysicsCharacterization. When the cart reaches sEnd, Simulation swaps
+  // from track-bound integration to analytic ballistic motion.
+  launchRamp?: {
+    sEnd: number; // arc-length at the end of the ramp
+    pos: Vec3; // launch position (end of ramp)
+    dir: Vec3; // launch direction (unit tangent at end of ramp)
+    catchPos: Vec3; // target landing centre
+    catchRadius: number; // landing tolerance (m)
+  };
 }
 
 // Holds the ordered piece list and folds it into the geometry the unchanged
@@ -99,6 +109,7 @@ export class TrackBuilder {
       evalAt: (sGlobal: number) => number;
     }[] = [];
     let springLauncher: CompiledTrack['springLauncher'] = undefined;
+    let launchRamp: CompiledTrack['launchRamp'] = undefined;
     const frictionZones: { from: number; to: number; mu: number }[] = [];
     let total = 0;
 
@@ -148,6 +159,19 @@ export class TrackBuilder {
             ? inst.characterization.mu
             : (inst.params.mu ?? 0.25);
         frictionZones.push({ from: startLen, to: total, mu });
+      }
+      if (
+        inst.kind === 'launch-ramp' &&
+        inst.characterization?.kind === 'launch-ramp'
+      ) {
+        const c = inst.characterization;
+        launchRamp = {
+          sEnd: total,
+          pos: r.end.pos,
+          dir: r.end.dir,
+          catchPos: c.catchPos,
+          catchRadius: c.catchRadius,
+        };
       }
       frame = r.end;
     }
@@ -205,6 +229,7 @@ export class TrackBuilder {
       appliedForceAt,
       springLauncher,
       muAt,
+      launchRamp,
     };
   }
 }
