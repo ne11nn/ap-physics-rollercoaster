@@ -67,6 +67,10 @@ export class TrackBuilder {
     const inst = this.pieces[i];
     if (inst) inst.params[key] = val;
   }
+  setCharacterization(i: number, c: PhysicsCharacterization): void {
+    const inst = this.pieces[i];
+    if (inst) inst.characterization = c;
+  }
   ensureGoal(): void {
     if (!this.pieces.some((p) => p.kind === 'goal'))
       this.pieces.push({ kind: 'goal', params: {} });
