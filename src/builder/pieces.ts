@@ -23,6 +23,7 @@ export type PieceKind =
   | 'friction-zone'
   | 'precise-loop'
   | 'launch-ramp'
+  | 'speed-gate'
   | 'goal';
 
 export interface PieceParam {
@@ -277,6 +278,17 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       { key: 'grade', label: 'Ramp angle (°)', min: 5, max: 60, step: 1, default: 30 },
     ],
     emit: (f, p) => PIECES.slope.emit(f, p),
+  },
+
+  // Speed gate: a zero-length checkpoint on the track. Simulation records the
+  // cart's speed the first time it crosses; the gateId / targetV / tolerance
+  // come from the PhysicsCharacterization and are matched by speed-at-gate
+  // requirements.
+  'speed-gate': {
+    kind: 'speed-gate',
+    label: 'Speed Gate',
+    params: [],
+    emit: (f) => marker(f),
   },
 };
 

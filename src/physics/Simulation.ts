@@ -40,6 +40,9 @@ export interface SimOptions {
     catchPos: Vec3;
     catchRadius: number;
   };
+  // Optional speed gates. Each gate's speed is sampled the first time the
+  // cart crosses gate.s and stored in Simulation.gateSpeeds[gateId].
+  gates?: { s: number; gateId: string }[];
 }
 
 export class Simulation {
@@ -49,6 +52,9 @@ export class Simulation {
   t = 0;
   // Populated when the cart leaves the launch ramp; samples are for rendering.
   ballistic?: { samples: Vec3[]; landingPos: Vec3 };
+  // Speed sampled at each gate the first time the cart crosses it (gateId → v).
+  gateSpeeds: Record<string, number> = {};
+  private firedGates: Set<string> = new Set();
   private opts: SimOptions;
 
   constructor(
@@ -91,6 +97,19 @@ export class Simulation {
 
     let failure: FailureKind | null = null;
     const inLoop = this.opts.loopRegion?.(next.s) ?? false;
+
+    // Speed-gate sampling: record cart's v the first time it crosses each gate.
+    if (this.opts.gates) {
+      for (const gate of this.opts.gates) {
+        if (this.firedGates.has(gate.gateId)) continue;
+        if (prev.s < gate.s && next.s >= gate.s) {
+          const denom = next.s - prev.s;
+          const t = denom > 0 ? (gate.s - prev.s) / denom : 0;
+          this.gateSpeeds[gate.gateId] = prev.v + t * (next.v - prev.v);
+          this.firedGates.add(gate.gateId);
+        }
+      }
+    }
 
     // Ballistic phase swap: when the cart reaches the end of a launch ramp,
     // swap from track-bound integration to analytic projectile motion.

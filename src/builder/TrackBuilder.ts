@@ -40,6 +40,10 @@ export interface CompiledTrack {
     catchPos: Vec3; // target landing centre
     catchRadius: number; // landing tolerance (m)
   };
+  // Speed-gate checkpoints. Simulation samples the cart's speed at each
+  // gate's arc-length s the first time it crosses, then exposes the value
+  // via Simulation.gateSpeeds[gateId].
+  speedGates: { s: number; gateId: string; targetV: number; tolerance: number }[];
 }
 
 // Holds the ordered piece list and folds it into the geometry the unchanged
@@ -111,6 +115,7 @@ export class TrackBuilder {
     let springLauncher: CompiledTrack['springLauncher'] = undefined;
     let launchRamp: CompiledTrack['launchRamp'] = undefined;
     const frictionZones: { from: number; to: number; mu: number }[] = [];
+    const speedGates: CompiledTrack['speedGates'] = [];
     let total = 0;
 
     for (const inst of this.pieces) {
@@ -173,6 +178,18 @@ export class TrackBuilder {
           catchRadius: c.catchRadius,
         };
       }
+      if (
+        inst.kind === 'speed-gate' &&
+        inst.characterization?.kind === 'speed-gate'
+      ) {
+        const c = inst.characterization;
+        speedGates.push({
+          s: total,
+          gateId: c.gateId,
+          targetV: c.targetV,
+          tolerance: c.tolerance,
+        });
+      }
       frame = r.end;
     }
     if (points.length < 2) {
@@ -230,6 +247,7 @@ export class TrackBuilder {
       springLauncher,
       muAt,
       launchRamp,
+      speedGates,
     };
   }
 }
