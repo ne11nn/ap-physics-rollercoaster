@@ -19,6 +19,7 @@ export type PieceKind =
   | 'booster'
   | 'var-booster'
   | 'var-brake'
+  | 'spring-launcher'
   | 'goal';
 
 export interface PieceParam {
@@ -217,6 +218,19 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       { key: 'F0', label: 'F0 (N)', min: 5, max: 200, step: 1, default: 50 },
     ],
     emit: (f, p) => sampleStraight(f, g(p, 'length', 10)),
+  },
+
+  // Spring launcher: zero-length marker piece at the start. The level supplies
+  // k and xMax via PhysicsCharacterization; the player chooses compression x
+  // via the 'compression' param. The launch v0 = x * sqrt(k / mass) is computed
+  // by TrackBuilder.compile(mass) and exposed on CompiledTrack.springLauncher.
+  'spring-launcher': {
+    kind: 'spring-launcher',
+    label: 'Spring Launcher',
+    params: [
+      { key: 'compression', label: 'Compression x (m)', min: 0, max: 1, step: 0.01, default: 0.5 },
+    ],
+    emit: (f) => marker(f),
   },
 };
 
