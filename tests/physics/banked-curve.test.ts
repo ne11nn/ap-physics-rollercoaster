@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { sampleArc, type Frame } from '../../src/builder/frame';
 import { dot, unit } from '../../src/physics/vec3';
+import type { Vec3 } from '../../src/physics/vec3';
 
 // The 'banked' piece works by pre-rolling the frame about its tangent before
 // sweeping the yaw turn. At the frame level we verify the roll mechanic:
@@ -31,8 +32,7 @@ describe('banked curve — frame-level banking math', () => {
     const f0: Frame = { pos: [0, 0, 0], dir: [1, 0, 0], up: [0, 1, 0] };
     const r = sampleArc(f0, 1, (45 * Math.PI) / 180, 'roll');
     expect(dot(r.end.dir, r.end.up)).toBeCloseTo(0, 5);
-    const m = (v: [number, number, number]): number =>
-      Math.hypot(v[0], v[1], v[2]);
+    const m = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
     expect(m(r.end.dir)).toBeCloseTo(1, 5);
     expect(m(r.end.up)).toBeCloseTo(1, 5);
   });
