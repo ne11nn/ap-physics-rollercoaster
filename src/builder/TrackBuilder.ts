@@ -23,6 +23,9 @@ export interface CompiledTrack {
   endFrame: Frame;
   upAt: (s: number) => Vec3;
   appliedForceAt: (s: number) => number;
+  // Spring launcher info, populated when a spring-launcher piece carries a
+  // matching PhysicsCharacterization. v0 = x * sqrt(k / mass).
+  springLauncher?: { k: number; x: number; v0: number };
 }
 
 // Holds the ordered piece list and folds it into the geometry the unchanged
@@ -74,7 +77,7 @@ export class TrackBuilder {
     ).length;
   }
 
-  compile(): CompiledTrack {
+  compile(mass: number = 1): CompiledTrack {
     let frame = this.startFrame;
     const points: Vec3[] = [];
     const ups: Vec3[] = [];
@@ -87,6 +90,7 @@ export class TrackBuilder {
       to: number;
       evalAt: (sGlobal: number) => number;
     }[] = [];
+    let springLauncher: CompiledTrack['springLauncher'] = undefined;
     let total = 0;
 
     for (const inst of this.pieces) {
@@ -119,6 +123,15 @@ export class TrackBuilder {
           evalAt: (sGlobal: number) =>
             sign * evalVariableForce(c, sGlobal - pieceStart),
         });
+      }
+      if (
+        inst.kind === 'spring-launcher' &&
+        inst.characterization?.kind === 'spring-launcher'
+      ) {
+        const c = inst.characterization;
+        const x = inst.params.compression ?? 0;
+        const v0 = x * Math.sqrt(c.k / mass);
+        springLauncher = { k: c.k, x, v0 };
       }
       frame = r.end;
     }
@@ -170,6 +183,7 @@ export class TrackBuilder {
       endFrame: frame,
       upAt,
       appliedForceAt,
+      springLauncher,
     };
   }
 }
