@@ -5,7 +5,11 @@ import type { Frame } from '../../src/builder/frame';
 import { Track3D } from '../../src/physics/Track3D';
 import { Simulation } from '../../src/physics/Simulation';
 import { unit } from '../../src/physics/vec3';
-import { evaluateRequirements, type Level } from '../../src/levels/types';
+import {
+  evaluateRequirements,
+  type Level,
+  type RunResult,
+} from '../../src/levels/types';
 import { LEVELS } from '../../src/levels/registry';
 
 // Proves every shipped level is solvable with an intuitive, hint-shaped
@@ -93,11 +97,16 @@ function play(level: Level, specs: Spec[]): Outcome {
       break;
     }
   }
-  const run = {
+  const finalV = Math.abs(sim.state.v);
+  const run: RunResult = {
     reachedGoal: reached,
     maxGForce: maxG,
     loopDetached: sim.failure === 'loop-top-detach',
     failure: reached ? null : sim.failure,
+    finalV,
+    finalKE: 0.5 * level.mass * finalV * finalV,
+    gateSpeeds: {},
+    energyLost: 0,
   };
   const statuses = evaluateRequirements(level, b, compiled, run);
   return {
