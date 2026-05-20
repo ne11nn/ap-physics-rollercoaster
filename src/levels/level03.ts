@@ -24,7 +24,7 @@ export const level03: Level = {
   mass: 1,
   mu: 0.06,
   drag: 0,
-  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 3 },
   goal: {
     pos: [230, 3, 0],
     radius: 5,
@@ -41,11 +41,10 @@ export const level03: Level = {
       'energy friction has already removed, not just the height drop.',
   },
   hint:
-    'Solve it: one steep slope (grade ≈ −45°, length ≈ 40 m) to convert the ' +
-    '27 m drop into speed fast, then chain straights (length 60) for the ' +
-    '~190 m flat run to the goal. Watch the thermal slice grow ≈ μmg per ' +
-    'metre — that area is ∫μ|N| ds. Misconception to kill: "friction just ' +
-    'slows you a little" — over a long flat it drains a large, ' +
-    'unrecoverable chunk of the energy, so the kinetic margin at the goal ' +
-    'is thin.',
+    'Build it: one big Slope (Drop ≈ 24, Run ≈ 48) to convert almost all the ' +
+    'height into speed early, then chain three long Straights (Length 60) ' +
+    'for the ~190 m friction flat to the goal. Watch the amber thermal slice ' +
+    'grow ≈ μmg per metre — that area is ∫μ|N| ds. Misconception to kill: ' +
+    '"friction just slows you a little" — over a long flat it drains a ' +
+    'large, unrecoverable chunk of energy, so the margin at the goal is thin.',
 };

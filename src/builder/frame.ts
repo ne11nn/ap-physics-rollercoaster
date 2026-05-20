@@ -48,14 +48,24 @@ export function advanceStraight(f: Frame, len: number): Frame {
 // stays orthonormal and continuous). For a pure pitch/yaw the axis is
 // invariant, so the end frame equals a single rotation by `angle`. `roll`
 // rotates only `up` (the path does not move).
+// Every piece samples geometry at this uniform arc-length spacing. A single
+// shared spacing across arcs AND straights means the Catmull-Rom track spline
+// always sees evenly spaced control points, so it never overshoots into a
+// phantom curvature spike at a piece seam (those read as bogus 100+ g forces).
+const SAMPLE_DS = 0.7; // metres between control points
+
 export function sampleArc(
   f: Frame,
   radius: number,
   angle: number,
   axis: ArcAxis,
-  step = 0.08, // radians per sub-step (~4.6°)
+  step = 0.08, // radians per sub-step — used only for roll (no path length)
 ): { points: Vec3[]; ups: Vec3[]; length: number; end: Frame } {
-  const n = Math.max(2, Math.ceil(Math.abs(angle) / step));
+  const arcLen = radius * Math.abs(angle);
+  const n =
+    axis === 'roll'
+      ? Math.max(2, Math.ceil(Math.abs(angle) / step))
+      : Math.max(2, Math.ceil(arcLen / SAMPLE_DS));
   const dTheta = angle / n;
   let cur: Frame = { pos: f.pos, dir: f.dir, up: f.up };
   const points: Vec3[] = [cur.pos];
@@ -83,12 +93,16 @@ export function sampleStraight(
   len: number,
 ): { points: Vec3[]; ups: Vec3[]; length: number; end: Frame } {
   const end = advanceStraight(f, len);
-  return {
-    points: [f.pos, add(f.pos, scale(f.dir, len * 0.5)), end.pos],
-    ups: [f.up, f.up, f.up],
-    length: len,
-    end,
-  };
+  // Same uniform spacing as sampleArc so a straight spliced next to an arc
+  // never creates the Catmull-Rom spacing jump that spikes curvature.
+  const n = Math.max(2, Math.round(len / SAMPLE_DS));
+  const points: Vec3[] = [];
+  const ups: Vec3[] = [];
+  for (let i = 0; i <= n; i++) {
+    points.push(add(f.pos, scale(f.dir, (len * i) / n)));
+    ups.push(f.up);
+  }
+  return { points, ups, length: len, end };
 }
 
 // Re-orthonormalize a frame (guard against accumulated float drift).

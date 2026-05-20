@@ -78,18 +78,30 @@ export interface RequirementStatus {
 const hasPiece = (b: TrackBuilder, k: PieceKind): boolean =>
   b.list().some((p) => p.kind === k);
 
-// True if the compiled track has an interior crest — its highest point is well
-// inside the track and rises clearly above both ends. Robust to dense sampling
-// and to whatever pieces built it.
+// True if the track has an interior CREST the cart rides over: a local
+// maximum, well inside the track, that rises clearly above the dips on BOTH
+// sides of it. (Checking the global max would never fire on these levels —
+// the cart is released from a height, so the start is always the highest
+// point; a hill placed mid-track is necessarily lower than the release.)
 function hasPeak(c: CompiledTrack): boolean {
   const ys = c.controlPoints.map((p) => p[1]);
   const n = ys.length;
-  if (n < 5) return false;
-  let maxI = 0;
-  for (let i = 1; i < n; i++) if (ys[i]! > ys[maxI]!) maxI = i;
-  const interior = maxI > n * 0.1 && maxI < n * 0.9;
-  const rise = ys[maxI]! - Math.max(ys[0]!, ys[n - 1]!);
-  return interior && rise > 1;
+  if (n < 7) return false;
+  const lo = Math.floor(n * 0.08);
+  const hi = Math.ceil(n * 0.92);
+  for (let i = lo + 1; i < hi - 1; i++) {
+    // Local maximum at i?
+    if (ys[i]! < ys[i - 1]! || ys[i]! < ys[i + 1]!) continue;
+    // Lowest point to the left and to the right of this candidate crest.
+    let leftMin = ys[i]!;
+    for (let j = i - 1; j >= 0; j--) leftMin = Math.min(leftMin, ys[j]!);
+    let rightMin = ys[i]!;
+    for (let j = i + 1; j < n; j++) rightMin = Math.min(rightMin, ys[j]!);
+    // A real "go over a hill": the cart comes UP at least 3 m from a dip
+    // before this crest and goes back DOWN at least 3 m after it.
+    if (ys[i]! - leftMin > 3 && ys[i]! - rightMin > 3) return true;
+  }
+  return false;
 }
 
 export function evaluateRequirements(

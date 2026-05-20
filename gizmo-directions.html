@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gizmo directions — Roller Coaster v2</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --rc-bg: #0b0e14;
+        --rc-panel: rgba(16, 21, 33, 0.86);
+        --rc-panel-solid: #121726;
+        --rc-stroke: #25304a;
+        --rc-stroke-soft: rgba(255, 255, 255, 0.07);
+        --rc-ink: #eef1f7;
+        --rc-ink-dim: #aeb6c8;
+        --rc-muted: #7a8198;
+        --rc-accent: #f9851f;
+        --rc-accent-soft: rgba(249, 133, 31, 0.16);
+        --rc-tangent: #cfd8ee;
+        --rc-arc: #4f8cff;
+        --rc-shadow-2: 0 28px 60px -24px rgba(6, 10, 26, 0.85);
+        --rc-hair: rgba(255, 255, 255, 0.08);
+        --rc-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        --rc-ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --rc-font: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+        --rc-font-display: 'Space Grotesk', var(--rc-font);
+        --rc-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; background: var(--rc-bg); color: var(--rc-ink); font-family: var(--rc-font); }
+      body {
+        min-height: 100vh;
+        background:
+          radial-gradient(1100px 600px at 20% -10%, rgba(249, 133, 31, 0.10), transparent 60%),
+          radial-gradient(900px 500px at 110% 20%, rgba(79, 140, 255, 0.07), transparent 60%),
+          var(--rc-bg);
+        padding: 56px 48px 96px;
+      }
+      header { max-width: 1480px; margin: 0 auto 40px; }
+      .eyebrow {
+        font-family: var(--rc-font-mono);
+        font-size: 11px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--rc-muted);
+        margin: 0 0 12px;
+      }
+      h1 {
+        font-family: var(--rc-font-display);
+        font-weight: 700;
+        font-size: 40px;
+        letter-spacing: -0.01em;
+        line-height: 1.05;
+        margin: 0 0 14px;
+      }
+      h1 em { font-style: normal; color: var(--rc-accent); }
+      .lede { max-width: 760px; color: var(--rc-ink-dim); font-size: 16px; line-height: 1.55; margin: 0; }
+      .grid {
+        max-width: 1480px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px;
+      }
+      .card {
+        position: relative;
+        background: var(--rc-panel);
+        border: 1px solid var(--rc-stroke);
+        border-radius: 18px;
+        padding: 28px 28px 24px;
+        box-shadow: var(--rc-shadow-2);
+        backdrop-filter: blur(14px);
+        overflow: hidden;
+      }
+      .card::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 18px;
+        background: radial-gradient(140% 60% at 50% -10%, rgba(255, 255, 255, 0.06), transparent 60%);
+        pointer-events: none;
+      }
+      .card::after {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        border-radius: 17px;
+        box-shadow: var(--rc-inset);
+        pointer-events: none;
+      }
+      .card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 18px;
+        position: relative;
+      }
+      .card-title {
+        font-family: var(--rc-font-display);
+        font-weight: 600;
+        font-size: 22px;
+        letter-spacing: -0.005em;
+        margin: 0;
+      }
+      .badge {
+        font-family: var(--rc-font-mono);
+        font-size: 10.5px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--rc-ink-dim);
+        padding: 6px 10px;
+        border: 1px solid var(--rc-stroke);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.02);
+      }
+      .stage {
+        position: relative;
+        border-radius: 12px;
+        background:
+          radial-gradient(80% 80% at 50% 30%, rgba(255, 255, 255, 0.04), transparent 65%),
+          linear-gradient(180deg, #0d1220, #070a13);
+        border: 1px solid var(--rc-stroke-soft);
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+      }
+      .stage svg { width: 100%; height: 100%; display: block; }
+      .meta {
+        margin-top: 18px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px 20px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .meta dt {
+        font-family: var(--rc-font-mono);
+        font-size: 10.5px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--rc-muted);
+        margin: 0 0 4px;
+      }
+      .meta dd { margin: 0; color: var(--rc-ink); }
+      .meta dd.dim { color: var(--rc-ink-dim); }
+      footer.legend {
+        max-width: 1480px;
+        margin: 40px auto 0;
+        padding: 22px 24px;
+        background: rgba(16, 21, 33, 0.5);
+        border: 1px solid var(--rc-stroke-soft);
+        border-radius: 14px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+        font-size: 13px;
+      }
+      .legend dt {
+        font-family: var(--rc-font-mono);
+        font-size: 10.5px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--rc-muted);
+        margin-bottom: 6px;
+      }
+      .legend dd { margin: 0; color: var(--rc-ink-dim); line-height: 1.5; }
+      .legend dd b { color: var(--rc-ink); font-weight: 600; }
+      .swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        margin-right: 6px;
+        vertical-align: 1px;
+      }
+      .swatch.acc { background: var(--rc-accent); }
+      .swatch.tan { background: var(--rc-tangent); }
+      .swatch.arc { background: var(--rc-arc); }
+      @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p class="eyebrow">Roller Coaster v2 / Direct manipulation</p>
+      <h1>Pick a <em>gizmo direction</em>.</h1>
+      <p class="lede">
+        Same behaviour across all four: click anywhere on a track piece to select it
+        (the piece picks up an outline), then grab one of the in-scene arrows to
+        change a parameter. Each direction differs only in how the arrows and the
+        selection outline look and feel. Pick the one that matches the game.
+      </p>
+    </header>
+
+    <main class="grid">
+
+      <!-- ============================================================
+           A. INDUSTRIAL CAD
+           ============================================================ -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">A &middot; Industrial CAD</h2>
+          <span class="badge">Blender-style</span>
+        </div>
+        <div class="stage">
+          <svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="A-rail" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff6a00" />
+                <stop offset="1" stop-color="#f9851f" />
+              </linearGradient>
+            </defs>
+            <!-- ties (sleepers) under the rails -->
+            <g opacity="0.85">
+              <path d="M120 332 L182 268 L196 268 L132 332 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M210 308 L268 248 L282 248 L222 308 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M298 286 L350 232 L364 232 L310 286 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M384 266 L432 218 L446 218 L398 266 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M468 248 L512 206 L526 206 L482 248 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M550 232 L590 196 L604 196 L564 232 Z" fill="#1a2236" stroke="#0c1120" />
+            </g>
+            <!-- selection outline (crisp 2px orange rim) -->
+            <path d="M118 334 L596 196 L606 198 L128 336 Z"
+                  fill="none" stroke="#f9851f" stroke-width="2.2" stroke-linejoin="round" />
+            <path d="M198 268 L666 130 L676 132 L208 270 Z"
+                  fill="none" stroke="#f9851f" stroke-width="2.2" stroke-linejoin="round" />
+            <!-- front rail -->
+            <path d="M120 332 L600 196" stroke="url(#A-rail)" stroke-width="6" stroke-linecap="round" />
+            <!-- back rail -->
+            <path d="M200 270 L670 132" stroke="url(#A-rail)" stroke-width="6" stroke-linecap="round" opacity="0.92" />
+            <!-- piece end marker -->
+            <circle cx="635" cy="164" r="6" fill="#0c1120" stroke="#f9851f" stroke-width="2.2" />
+
+            <!-- gizmo: vertical axis (orange, primary = drop) -->
+            <g>
+              <line x1="635" y1="164" x2="635" y2="82" stroke="#f9851f" stroke-width="5" />
+              <polygon points="635,62 624,86 646,86" fill="#f9851f" />
+              <line x1="635" y1="164" x2="635" y2="208" stroke="#f9851f" stroke-width="5" opacity="0.55" />
+              <polygon points="635,222 624,200 646,200" fill="#f9851f" opacity="0.55" />
+            </g>
+            <!-- gizmo: tangent axis (cream, length) -->
+            <g>
+              <line x1="635" y1="164" x2="708" y2="143" stroke="#cfd8ee" stroke-width="5" />
+              <polygon points="724,138 700,128 707,152" fill="#cfd8ee" />
+            </g>
+            <!-- gizmo: arc axis (blue, turn) -->
+            <g fill="none" stroke="#4f8cff" stroke-width="4">
+              <path d="M587 188 A 60 60 0 0 1 615 218" />
+            </g>
+            <polygon points="616,232 624,212 600,216" fill="#4f8cff" />
+
+            <!-- value label -->
+            <g transform="translate(656 56)">
+              <rect x="0" y="0" width="118" height="34" rx="6" fill="#121726" stroke="#25304a" />
+              <text x="14" y="22" font-family="JetBrains Mono" font-size="13" fill="#eef1f7">Drop  −24°</text>
+            </g>
+          </svg>
+        </div>
+        <dl class="meta">
+          <div><dt>Arrows</dt><dd>Solid color-coded, hairline edge, no glow</dd></div>
+          <div><dt>Selection</dt><dd class="dim">2px crisp orange rim outline on the ribbon</dd></div>
+          <div><dt>Reads like</dt><dd class="dim">Blender / Maya / Onshape transform gizmo</dd></div>
+          <div><dt>Best for</dt><dd class="dim">Players who think in axes; "this is a tool"</dd></div>
+        </dl>
+      </article>
+
+      <!-- ============================================================
+           B. HOLOGRAPHIC NEON
+           ============================================================ -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">B &middot; Holographic Neon</h2>
+          <span class="badge">Game-y</span>
+        </div>
+        <div class="stage">
+          <svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="B-bloom" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="6" result="b1" />
+                <feMerge>
+                  <feMergeNode in="b1" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="B-bigbloom" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="12" />
+              </filter>
+              <linearGradient id="B-rail" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff6a00" />
+                <stop offset="1" stop-color="#f9851f" />
+              </linearGradient>
+            </defs>
+
+            <!-- background bloom behind the piece -->
+            <ellipse cx="640" cy="170" rx="180" ry="80" fill="rgba(249,133,31,0.22)" filter="url(#B-bigbloom)" />
+
+            <!-- ties -->
+            <g opacity="0.85">
+              <path d="M120 332 L182 268 L196 268 L132 332 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M210 308 L268 248 L282 248 L222 308 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M298 286 L350 232 L364 232 L310 286 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M384 266 L432 218 L446 218 L398 266 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M468 248 L512 206 L526 206 L482 248 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M550 232 L590 196 L604 196 L564 232 Z" fill="#1a2236" stroke="#0c1120" />
+            </g>
+
+            <!-- selection: dual outline -->
+            <g filter="url(#B-bloom)">
+              <path d="M118 334 L596 196 L606 198 L128 336 Z"
+                    fill="none" stroke="#f9851f" stroke-width="2.2" />
+              <path d="M198 268 L666 130 L676 132 L208 270 Z"
+                    fill="none" stroke="#f9851f" stroke-width="2.2" />
+            </g>
+            <!-- outer soft glow -->
+            <path d="M118 334 L596 196 L606 198 L128 336 Z"
+                  fill="none" stroke="rgba(249,133,31,0.5)" stroke-width="6" filter="url(#B-bigbloom)" />
+
+            <!-- rails -->
+            <path d="M120 332 L600 196" stroke="url(#B-rail)" stroke-width="6" stroke-linecap="round" />
+            <path d="M200 270 L670 132" stroke="url(#B-rail)" stroke-width="6" stroke-linecap="round" opacity="0.95" />
+
+            <circle cx="635" cy="164" r="6" fill="#0c1120" stroke="#f9851f" stroke-width="2.2" />
+
+            <!-- glowing arrows -->
+            <g filter="url(#B-bloom)">
+              <line x1="635" y1="164" x2="635" y2="82" stroke="#ffb066" stroke-width="6" />
+              <polygon points="635,58 622,86 648,86" fill="#fff3d8" />
+              <line x1="635" y1="164" x2="708" y2="143" stroke="#ffe2a8" stroke-width="6" />
+              <polygon points="728,137 698,126 706,152" fill="#fff3d8" />
+              <path d="M587 188 A 60 60 0 0 1 615 218" fill="none" stroke="#7ea8ff" stroke-width="5" />
+              <polygon points="618,234 626,210 600,214" fill="#cfe0ff" />
+            </g>
+
+            <g transform="translate(656 50)">
+              <rect x="0" y="0" width="118" height="34" rx="6" fill="rgba(18,23,38,0.85)" stroke="#f9851f" />
+              <text x="14" y="22" font-family="JetBrains Mono" font-size="13" fill="#ffd8a8">Drop  −24°</text>
+            </g>
+          </svg>
+        </div>
+        <dl class="meta">
+          <div><dt>Arrows</dt><dd>Glowing tips, soft bloom, animated pulse on selection</dd></div>
+          <div><dt>Selection</dt><dd class="dim">Bright inner edge + outer halo (Tron-style)</dd></div>
+          <div><dt>Reads like</dt><dd class="dim">Sci-fi builder game, Subnautica blueprints</dd></div>
+          <div><dt>Best for</dt><dd class="dim">Pulling attention; the gizmo always reads as "alive"</dd></div>
+        </dl>
+      </article>
+
+      <!-- ============================================================
+           C. SOFT BRAND (on-brand v2)
+           ============================================================ -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">C &middot; Soft Brand</h2>
+          <span class="badge">On-brand v2</span>
+        </div>
+        <div class="stage">
+          <svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="C-arrow" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffa24a" />
+                <stop offset="1" stop-color="#f9851f" />
+              </linearGradient>
+              <linearGradient id="C-tan" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#f2f4fb" />
+                <stop offset="1" stop-color="#cfd8ee" />
+              </linearGradient>
+              <linearGradient id="C-rail" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff6a00" />
+                <stop offset="1" stop-color="#f9851f" />
+              </linearGradient>
+              <filter id="C-shadow" x="-30%" y="-30%" width="160%" height="180%">
+                <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#f9851f" flood-opacity="0.22" />
+              </filter>
+            </defs>
+
+            <!-- ties -->
+            <g opacity="0.85">
+              <path d="M120 332 L182 268 L196 268 L132 332 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M210 308 L268 248 L282 248 L222 308 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M298 286 L350 232 L364 232 L310 286 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M384 266 L432 218 L446 218 L398 266 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M468 248 L512 206 L526 206 L482 248 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M550 232 L590 196 L604 196 L564 232 Z" fill="#1a2236" stroke="#0c1120" />
+            </g>
+
+            <!-- selection: orange tinted overlay (matches panels) -->
+            <path d="M118 334 L596 196 L606 198 L676 132 L666 130 L198 268 L208 270 L128 336 Z"
+                  fill="rgba(249,133,31,0.16)" stroke="#f9851f" stroke-width="1.6" stroke-linejoin="round" />
+            <!-- hairline inset highlight along front rail (matches double-bezel panels) -->
+            <path d="M120 330 L600 194" stroke="rgba(255,255,255,0.18)" stroke-width="1" />
+
+            <path d="M120 332 L600 196" stroke="url(#C-rail)" stroke-width="6" stroke-linecap="round" />
+            <path d="M200 270 L670 132" stroke="url(#C-rail)" stroke-width="6" stroke-linecap="round" opacity="0.92" />
+
+            <circle cx="635" cy="164" r="5" fill="#fff" stroke="#f9851f" stroke-width="2.5" />
+
+            <!-- vertical pill-cap arrow (drop, primary) -->
+            <g filter="url(#C-shadow)">
+              <rect x="628" y="84" width="14" height="76" rx="7" fill="url(#C-arrow)" />
+              <path d="M635 60 L621 88 Q635 80 649 88 Z" fill="url(#C-arrow)" />
+              <rect x="628" y="170" width="14" height="38" rx="7" fill="url(#C-arrow)" opacity="0.6" />
+              <path d="M635 224 L621 200 Q635 208 649 200 Z" fill="url(#C-arrow)" opacity="0.6" />
+            </g>
+            <!-- tangent pill-cap arrow (length) -->
+            <g filter="url(#C-shadow)" transform="translate(635 164) rotate(-16)">
+              <rect x="14" y="-7" width="58" height="14" rx="7" fill="url(#C-tan)" />
+              <path d="M86 0 L66 -12 Q72 0 66 12 Z" fill="url(#C-tan)" />
+            </g>
+            <!-- arc indicator (turn) -->
+            <g fill="none" stroke="#7ea8ff" stroke-width="4" opacity="0.75">
+              <path d="M587 188 A 60 60 0 0 1 615 218" stroke-linecap="round" />
+            </g>
+
+            <g transform="translate(656 50)">
+              <rect x="0" y="0" width="118" height="36" rx="10" fill="#121726" stroke="rgba(255,255,255,0.08)" />
+              <rect x="0" y="0" width="118" height="36" rx="10" fill="none" stroke="rgba(255,255,255,0.12)" stroke-dasharray="0 999" />
+              <text x="14" y="23" font-family="JetBrains Mono" font-size="13" fill="#eef1f7">Drop  −24°</text>
+            </g>
+          </svg>
+        </div>
+        <dl class="meta">
+          <div><dt>Arrows</dt><dd>Matte gradient pill-cap, tinted orange shadow</dd></div>
+          <div><dt>Selection</dt><dd class="dim">Soft orange tint + 1.6px outline + hairline highlight</dd></div>
+          <div><dt>Reads like</dt><dd class="dim">The rest of v2 — same panels, same accent, same spring</dd></div>
+          <div><dt>Best for</dt><dd class="dim">Cohesion with PhysicsDrawer + Dock + buttons</dd></div>
+        </dl>
+      </article>
+
+      <!-- ============================================================
+           D. MINIMAL WIREFRAME
+           ============================================================ -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">D &middot; Minimal Wireframe</h2>
+          <span class="badge">Quiet</span>
+        </div>
+        <div class="stage">
+          <svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="D-rail" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff6a00" />
+                <stop offset="1" stop-color="#f9851f" />
+              </linearGradient>
+            </defs>
+
+            <!-- ties -->
+            <g opacity="0.85">
+              <path d="M120 332 L182 268 L196 268 L132 332 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M210 308 L268 248 L282 248 L222 308 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M298 286 L350 232 L364 232 L310 286 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M384 266 L432 218 L446 218 L398 266 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M468 248 L512 206 L526 206 L482 248 Z" fill="#1a2236" stroke="#0c1120" />
+              <path d="M550 232 L590 196 L604 196 L564 232 Z" fill="#1a2236" stroke="#0c1120" />
+            </g>
+
+            <!-- selection: dashed perimeter -->
+            <path d="M118 334 L596 196 L606 198 L676 132 L666 130 L198 268 L208 270 L128 336 Z"
+                  fill="none" stroke="#f9851f" stroke-width="1.4" stroke-dasharray="4 5" />
+
+            <path d="M120 332 L600 196" stroke="url(#D-rail)" stroke-width="6" stroke-linecap="round" />
+            <path d="M200 270 L670 132" stroke="url(#D-rail)" stroke-width="6" stroke-linecap="round" opacity="0.92" />
+
+            <circle cx="635" cy="164" r="4" fill="none" stroke="#f9851f" stroke-width="1.6" />
+
+            <!-- outline arrows (no fill) -->
+            <g fill="none" stroke="#f9851f" stroke-width="1.8" stroke-linejoin="round">
+              <line x1="635" y1="164" x2="635" y2="86" />
+              <polygon points="635,66 624,90 646,90" />
+              <line x1="635" y1="164" x2="635" y2="206" opacity="0.5" />
+              <polygon points="635,220 624,200 646,200" opacity="0.5" />
+            </g>
+            <g fill="none" stroke="#cfd8ee" stroke-width="1.8" stroke-linejoin="round">
+              <line x1="635" y1="164" x2="708" y2="143" />
+              <polygon points="724,138 700,128 707,152" />
+            </g>
+            <g fill="none" stroke="#7ea8ff" stroke-width="1.6" opacity="0.85">
+              <path d="M587 188 A 60 60 0 0 1 615 218" />
+              <polygon points="616,232 624,212 600,216" />
+            </g>
+
+            <g transform="translate(656 56)">
+              <text x="0" y="14" font-family="JetBrains Mono" font-size="12" fill="#aeb6c8" letter-spacing="0.06em">DROP</text>
+              <text x="0" y="32" font-family="Space Grotesk" font-weight="700" font-size="20" fill="#eef1f7">−24°</text>
+            </g>
+          </svg>
+        </div>
+        <dl class="meta">
+          <div><dt>Arrows</dt><dd>Outline only, 1.8px stroke, no fill</dd></div>
+          <div><dt>Selection</dt><dd class="dim">Thin dashed perimeter, barely there</dd></div>
+          <div><dt>Reads like</dt><dd class="dim">Figma, Linear, Notion — quietly competent</dd></div>
+          <div><dt>Best for</dt><dd class="dim">A clean stage that lets the physics be the show</dd></div>
+        </dl>
+      </article>
+
+    </main>
+
+    <footer class="legend">
+      <div>
+        <dt>Axis colors</dt>
+        <dd>
+          <span class="swatch acc"></span><b>Drop / primary</b> = safety orange<br />
+          <span class="swatch tan"></span><b>Length / tangent</b> = cream<br />
+          <span class="swatch arc"></span><b>Turn / arc</b> = blue (curves only)
+        </dd>
+      </div>
+      <div>
+        <dt>Behavior (same for all four)</dt>
+        <dd>
+          Click any track piece → it selects with the outline. Drag the orange
+          arrow vertically to change drop, the cream arrow along the track to
+          change length, the blue arc to change turn angle. Camera locks during
+          drag. Pointerup commits.
+        </dd>
+      </div>
+      <div>
+        <dt>Mix-and-match</dt>
+        <dd>
+          You can pick a whole direction or mix per axis — e.g. C's arrows with
+          D's selection outline, or A's gizmo with B's halo. Tell me which.
+        </dd>
+      </div>
+    </footer>
+  </body>
+</html>

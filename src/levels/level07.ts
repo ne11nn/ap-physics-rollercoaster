@@ -28,19 +28,20 @@ export const level07: Level = {
   mass: 1,
   mu: 0,
   drag: 0,
-  start: { pos: [0, 28, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 28, 0], heading: [1, 0, 0], v0: 3 },
   goal: {
     pos: [120, 4, -60],
-    radius: 6,
+    radius: 9,
     description: 'Bank through the turn to reach the offset goal.',
   },
   requirements: [{ kind: 'reach-goal' }, { kind: 'max-g', value: 6 }],
   palette: ['straight', 'slope', 'banked', 'curve', 'hill', 'dip'],
   hint:
-    'Solve it: slope down (grade ≈ −35°, length ≈ 40 m) to build speed, add ' +
-    'a banked piece (default radius 18 m, ≈ −90° turn so it swings toward ' +
-    '−z, bank ≈ 25°), then straights toward the goal at z ≈ −60. The wide ' +
-    'banked radius keeps the turn g under 6. Misconception to kill: a turn ' +
-    'is not held by speed alone — the banked bed redirects the normal force ' +
-    'so its horizontal component does the centripetal work.',
+    'Build it: a Slope (Drop ≈ 20, Run ≈ 40) to build speed, then a Banked ' +
+    'Turn (Turn ≈ +40°, Radius ≈ 24, Bank ≈ 22) — a positive turn swings ' +
+    'the track toward the offset goal — then two long Straights (≈ 70 each) ' +
+    'out to it. The wide banked radius keeps the turn g well under 6. ' +
+    'Misconception to kill: a turn is not held by speed alone — the banked ' +
+    'bed redirects the normal force so its horizontal component does the ' +
+    'centripetal work.',
 };

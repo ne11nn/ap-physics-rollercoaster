@@ -1,11 +1,14 @@
 import type { PieceKind } from '../builder/pieces';
 import { PIECES } from '../builder/pieces';
 import type { PieceInstance } from '../builder/TrackBuilder';
+import { CAM_MODES, CAM_LABELS, type CamMode } from '../render/Cameras';
 import './v2.css';
 
 // Bottom zone. Left cluster: piece buttons + Undo. Center: the selected
-// piece's name and per-param +/- steppers (the precise fallback to dragging
-// in the scene). Right cluster: Recenter, Camera, primary Test Ride.
+// piece's name and per-param −/+ steppers (the precise, always-works editor —
+// equal in status to scene dragging, never hidden behind a panel). Right
+// cluster: Recenter, a labelled camera switch (Orbit / Follow / On-Ride),
+// and the primary Test Ride.
 
 const SVG = 'http://www.w3.org/2000/svg';
 function svg(d: string, fill = 'none'): SVGSVGElement {
@@ -38,7 +41,6 @@ const PIECE_ICON: Record<string, string> = {
 const PLAY = '<polygon points="7 4 20 12 7 20 7 4"/>';
 const STOP = '<rect x="6" y="6" width="12" height="12" rx="2"/>';
 const UNDO = '<path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14h-3"/>';
-const CAM = '<rect x="3" y="7" width="14" height="11" rx="2"/><path d="M17 11l4-2v6l-4-2"/>';
 const CENTER = '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>';
 
 export interface DockHooks {
@@ -46,7 +48,7 @@ export interface DockHooks {
   onUndo: () => void;
   onStep: (key: string, dir: -1 | 1) => void;
   onTestRide: () => void;
-  onCam: () => void;
+  onCamMode: (m: CamMode) => void;
   onRecenter: () => void;
 }
 
@@ -57,6 +59,8 @@ export class Dock {
   private rideBtn: HTMLButtonElement;
   private rideLabel: HTMLSpanElement;
   private rideIcon: HTMLSpanElement;
+  private camSeg: HTMLElement;
+  private camBtns = new Map<CamMode, HTMLButtonElement>();
   private hooks: DockHooks;
 
   constructor(hooks: DockHooks) {
@@ -78,10 +82,27 @@ export class Dock {
     this.tune.className = 'rc-dock__tune';
     this.setSelected(null);
 
-    const recenter = this.iconBtn('Recenter view', CENTER, () =>
+    const recenter = this.iconBtn('Recenter the view on the whole track', CENTER, () =>
       hooks.onRecenter(),
     );
-    const cam = this.iconBtn('Camera view', CAM, () => hooks.onCam());
+
+    // Labelled camera switch — the on-ride POV is a headline feature in every
+    // coaster game, so it must be discoverable, not hidden behind a cycle.
+    this.camSeg = document.createElement('div');
+    this.camSeg.className = 'rc-dock__seg';
+    this.camSeg.setAttribute('role', 'group');
+    this.camSeg.setAttribute('aria-label', 'Camera');
+    for (const m of CAM_MODES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rc-dock__segbtn';
+      b.textContent = CAM_LABELS[m];
+      b.setAttribute('aria-label', `${CAM_LABELS[m]} camera`);
+      b.addEventListener('click', () => hooks.onCamMode(m));
+      this.camBtns.set(m, b);
+      this.camSeg.append(b);
+    }
+    this.setCamMode('orbit');
 
     this.rideBtn = document.createElement('button');
     this.rideBtn.type = 'button';
@@ -100,7 +121,7 @@ export class Dock {
     left.append(this.pieceRow, undo);
     const right = document.createElement('div');
     right.className = 'rc-dock__group';
-    right.append(recenter, cam, this.rideBtn);
+    right.append(recenter, this.camSeg, this.rideBtn);
 
     shell.append(left, this.tune, right);
     this.el.append(shell);
@@ -142,13 +163,19 @@ export class Dock {
     }
   }
 
+  setCamMode(m: CamMode): void {
+    for (const [mode, btn] of this.camBtns) {
+      btn.setAttribute('aria-pressed', String(mode === m));
+    }
+  }
+
   setSelected(piece: PieceInstance | null): void {
     this.tune.replaceChildren();
     if (!piece || piece.kind === 'start' || piece.kind === 'goal') {
       const hint = document.createElement('span');
       hint.className = 'rc-dock__hint';
       hint.textContent =
-        'Select a placed piece, then drag its handle in the scene — or use the steppers here.';
+        'Pick a piece in the dock to add it, then click it to shape it here.';
       this.tune.append(hint);
       return;
     }

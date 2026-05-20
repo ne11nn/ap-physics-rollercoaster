@@ -35,6 +35,9 @@ export class Objective {
   private goal: HTMLElement;
   private status: HTMLElement;
   private chips: HTMLElement;
+  private hintWrap: HTMLDetailsElement;
+  private hintBody: HTMLElement;
+  private progress: HTMLElement;
 
   constructor(opts: ObjectiveOpts) {
     this.el = document.createElement('header');
@@ -43,6 +46,9 @@ export class Objective {
 
     const top = document.createElement('div');
     top.className = 'rc-obj__top';
+
+    this.progress = document.createElement('span');
+    this.progress.className = 'rc-obj__progress';
 
     this.select = document.createElement('select');
     this.select.className = 'rc-obj__select';
@@ -57,9 +63,7 @@ export class Objective {
       opts.onSelectLevel(Number(this.select.value)),
     );
 
-    // The build-panel section already labels this "Objective"; the component
-    // only needs the level selector in its top row.
-    top.append(this.select);
+    top.append(this.select, this.progress);
 
     this.goal = document.createElement('div');
     this.goal.className = 'rc-obj__goal';
@@ -80,10 +84,28 @@ export class Objective {
     this.status.dataset['kind'] = 'info';
     this.status.textContent = 'Pick a level, then build a track to the goal.';
 
-    // Stacked rows: [select | eyebrow], goal headline, concept, chips, status.
-    // Nothing in the flex row carries unbounded nowrap text, so the concept
-    // can never collapse to a one-word-per-line column again.
-    this.el.append(top, this.goal, this.concept, this.chips, this.status);
+    // Collapsible hint — every level ships a concrete "how to solve it"
+    // walkthrough; surfacing it (closed by default) means a stuck student is
+    // never abandoned, without spoiling it for those who want to figure it out.
+    this.hintWrap = document.createElement('details');
+    this.hintWrap.className = 'rc-obj__hint';
+    const sum = document.createElement('summary');
+    sum.textContent = 'Stuck? Show a hint';
+    this.hintBody = document.createElement('div');
+    this.hintBody.className = 'rc-obj__hintbody';
+    this.hintWrap.append(sum, this.hintBody);
+
+    // Stacked rows: [select | eyebrow], goal headline, concept, chips, hint,
+    // status. Nothing in the flex row carries unbounded nowrap text, so the
+    // concept can never collapse to a one-word-per-line column again.
+    this.el.append(
+      top,
+      this.goal,
+      this.concept,
+      this.chips,
+      this.hintWrap,
+      this.status,
+    );
   }
 
   setLevel(level: Level): void {
@@ -92,6 +114,8 @@ export class Objective {
     this.concept.title = level.concept;
     this.goal.textContent = level.goal.description;
     this.goal.title = level.goal.description;
+    this.hintBody.textContent = level.hint;
+    this.hintWrap.open = false;
     this.setChips(
       level.requirements.map((req) => ({ req, label: '', met: false })),
     );
@@ -99,6 +123,10 @@ export class Objective {
       'Build a track from the start platform to the green goal, then Test Ride.',
       'info',
     );
+  }
+
+  setProgress(n: number, total: number): void {
+    this.progress.textContent = `${n} / ${total}`;
   }
 
   setChips(statuses: RequirementStatus[]): void {

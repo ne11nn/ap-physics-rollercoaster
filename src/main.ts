@@ -6,3 +6,4 @@ const mount = document.getElementById('app')!;
 mount.textContent = '';
 const game = new Game(mount);
 game.load(getLevel(1));
+game.start();

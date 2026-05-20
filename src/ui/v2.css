@@ -454,7 +454,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 408px;
+  width: 376px;
   max-width: 90vw;
   background:
     radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
@@ -623,7 +623,7 @@
   position: absolute;
   top: var(--rc-s4);
   right: var(--rc-s4);
-  width: 380px;
+  width: 344px;
   max-width: 92vw;
   max-height: calc(100vh - 168px);
   overflow-y: auto;
@@ -818,3 +818,460 @@
   .rc-zone--right { width: 320px; }
   .rc-dock__pieces { flex-wrap: wrap; max-width: 280px; }
 }
+
+/* =====================================================================
+   6. DOCK — labelled camera switch (Orbit / Follow / On-Ride)
+   ===================================================================== */
+.rc-dock__seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--rc-hair);
+  border-radius: 10px;
+}
+.rc-dock__segbtn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--rc-ink-dim);
+  font: 600 11px/1 var(--rc-font);
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 160ms var(--rc-ease), color 160ms var(--rc-ease);
+}
+.rc-dock__segbtn:hover { color: var(--rc-ink); background: var(--rc-raise); }
+.rc-dock__segbtn[aria-pressed='true'] {
+  color: var(--rc-accent-ink);
+  background: linear-gradient(180deg, #ffa24a, var(--rc-accent));
+}
+.rc-dock__segbtn:focus-visible {
+  outline: 2px solid var(--rc-accent);
+  outline-offset: 2px;
+}
+
+/* =====================================================================
+   7. OBJECTIVE — progress pill + collapsible hint
+   ===================================================================== */
+.rc-obj__progress {
+  margin-left: auto;
+  flex: none;
+  font: 700 11px/1 var(--rc-font-mono);
+  color: var(--rc-accent);
+  background: var(--rc-accent-soft);
+  border: 1px solid rgba(249, 133, 31, 0.3);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+.rc-obj__hint {
+  border: 1px solid var(--rc-stroke-soft);
+  border-radius: var(--rc-r-sm);
+  background: var(--rc-raise);
+  overflow: hidden;
+}
+.rc-obj__hint > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 8px 12px;
+  font: 600 11.5px/1 var(--rc-font);
+  color: var(--rc-accent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rc-obj__hint > summary::-webkit-details-marker { display: none; }
+.rc-obj__hint > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms var(--rc-ease);
+}
+.rc-obj__hint[open] > summary::before { transform: rotate(45deg); }
+.rc-obj__hint[open] > summary { color: var(--rc-ink); }
+.rc-obj__hintbody {
+  padding: 0 12px 12px;
+  font: 400 12px/1.6 var(--rc-font);
+  color: var(--rc-ink-dim);
+}
+
+/* =====================================================================
+   8. RIDE SUMMARY — post-run stats / win celebration card
+   ===================================================================== */
+.rc-summary {
+  position: absolute;
+  left: 50%;
+  bottom: 116px;
+  transform: translateX(-50%);
+  z-index: 36;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms var(--rc-ease), transform 240ms var(--rc-ease);
+}
+.rc-summary[data-show='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rc-summary[data-show='false'] {
+  transform: translateX(-50%) translateY(8px);
+}
+.rc-summary__card {
+  width: min(560px, 86vw);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 55%),
+    var(--rc-panel);
+  border: 1px solid var(--rc-hair);
+  border-radius: var(--rc-r-lg);
+  box-shadow: var(--rc-shadow-2), var(--rc-inset);
+  backdrop-filter: blur(16px) saturate(1.15);
+  padding: var(--rc-s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rc-s3);
+}
+.rc-summary__card[data-outcome='cleared'] {
+  border-color: rgba(94, 224, 160, 0.5);
+  box-shadow: 0 28px 60px -22px rgba(20, 120, 80, 0.55), var(--rc-inset);
+}
+.rc-summary__card[data-outcome='failed'] {
+  border-color: rgba(255, 107, 107, 0.45);
+}
+.rc-summary__head {
+  display: flex;
+  align-items: center;
+  gap: var(--rc-s3);
+}
+.rc-summary__badge {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--rc-raise);
+  border: 1px solid var(--rc-stroke);
+  color: var(--rc-ink-dim);
+}
+.rc-summary__card[data-outcome='cleared'] .rc-summary__badge {
+  color: var(--rc-accent-ink);
+  background: linear-gradient(180deg, #7df0bd, var(--rc-ok));
+  border-color: transparent;
+}
+.rc-summary__card[data-outcome='failed'] .rc-summary__badge {
+  color: var(--rc-fail);
+}
+.rc-summary__badge .rc-icon { width: 22px; height: 22px; }
+.rc-summary__title {
+  font: 700 17px/1.25 var(--rc-font-display);
+  color: var(--rc-ink);
+}
+.rc-summary__close {
+  margin-left: auto;
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--rc-r-sm);
+  background: var(--rc-raise);
+  border: 1px solid var(--rc-stroke);
+  color: var(--rc-ink-dim);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.rc-summary__close:hover { background: rgba(255, 255, 255, 0.09); color: var(--rc-ink); }
+.rc-summary__close:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+.rc-summary__detail {
+  margin: 0;
+  font: 400 12.5px/1.55 var(--rc-font);
+  color: var(--rc-ink-dim);
+}
+.rc-summary__stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--rc-s2);
+}
+.rc-summary__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  background: var(--rc-panel-solid);
+  border: 1px solid var(--rc-stroke-soft);
+  border-radius: var(--rc-r-sm);
+}
+.rc-summary__statval {
+  font: 700 15px/1 var(--rc-font-mono);
+  color: var(--rc-ink);
+}
+.rc-summary__statlabel {
+  font: 600 9.5px/1.2 var(--rc-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+.rc-summary__actions {
+  display: flex;
+  gap: var(--rc-s2);
+  justify-content: flex-end;
+}
+.rc-summary__actions .rc-btn { padding: 10px 18px; }
+
+@media (max-width: 1180px) {
+  .rc-summary__stats { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* =====================================================================
+   9. ONBOARDING — short first-run intro + persistent help button
+   ===================================================================== */
+.rc-onboard {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 9, 18, 0.66);
+  backdrop-filter: blur(5px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms var(--rc-ease);
+}
+.rc-onboard[data-show='true'] { opacity: 1; pointer-events: auto; }
+.rc-onboard__card {
+  width: min(520px, 88vw);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.06), transparent 55%),
+    var(--rc-panel);
+  border: 1px solid var(--rc-hair);
+  border-radius: var(--rc-r-lg);
+  box-shadow: var(--rc-shadow-2), var(--rc-inset);
+  padding: var(--rc-s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rc-s3);
+  transform: translateY(8px);
+  transition: transform 260ms var(--rc-ease);
+}
+.rc-onboard[data-show='true'] .rc-onboard__card { transform: translateY(0); }
+.rc-onboard__title {
+  margin: 0;
+  font: 700 21px/1.25 var(--rc-font-display);
+  color: var(--rc-ink);
+}
+.rc-onboard__body {
+  margin: 0;
+  font: 400 13.5px/1.62 var(--rc-font);
+  color: var(--rc-ink-dim);
+  min-height: 4.6em;
+}
+.rc-onboard__dots { display: flex; gap: 7px; }
+.rc-onboard__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rc-stroke);
+  transition: background 200ms var(--rc-ease), width 200ms var(--rc-ease);
+}
+.rc-onboard__dot.is-on { background: var(--rc-accent); width: 20px; border-radius: 999px; }
+.rc-onboard__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--rc-s2);
+  margin-top: var(--rc-s1);
+}
+.rc-onboard__actions .rc-btn { padding: 10px 20px; }
+.rc-help {
+  position: absolute;
+  right: var(--rc-s4);
+  bottom: 108px;
+  z-index: 33;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--rc-panel);
+  border: 1px solid var(--rc-hair);
+  box-shadow: var(--rc-shadow-1);
+  color: var(--rc-ink-dim);
+  font: 700 16px/1 var(--rc-font-display);
+  cursor: pointer;
+  transition: transform 160ms var(--rc-ease), color 160ms var(--rc-ease);
+}
+.rc-help:hover { color: var(--rc-accent); transform: scale(1.08); }
+.rc-help:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+
+/* =====================================================================
+   10. Layout-preview switcher + 4 variant layouts (PREVIEW ONLY)
+   The .hud[data-layout="..."] attribute drives each variant. Strip the
+   switcher + these rules once Brian picks a direction.
+   ===================================================================== */
+.rc-layout-sw {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--rc-panel);
+  border: 1px solid var(--rc-hair);
+  border-radius: 999px;
+  box-shadow: var(--rc-shadow-1), var(--rc-inset);
+  z-index: 60;
+  backdrop-filter: blur(14px) saturate(1.1);
+  pointer-events: auto;
+}
+.rc-layout-sw__btn {
+  appearance: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rc-ink-dim);
+  font: 700 10.5px/1 var(--rc-font-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 160ms var(--rc-ease), color 160ms var(--rc-ease);
+}
+.rc-layout-sw__btn:hover { color: var(--rc-ink); background: rgba(255, 255, 255, 0.05); }
+.rc-layout-sw__btn:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+.rc-layout-sw__btn[data-active='true'] {
+  background: var(--rc-accent-soft);
+  color: var(--rc-accent);
+  border-color: rgba(249, 133, 31, 0.32);
+}
+
+/* --- A. CINEMA — dim peripherals to 18% until hovered ----------------- */
+.hud[data-layout='cinema'] .rc-zone--right,
+.hud[data-layout='cinema'] .rc-dock,
+.hud[data-layout='cinema'] .rc-drawer__handle,
+.hud[data-layout='cinema'] .rc-help {
+  opacity: 0.18;
+  transition: opacity 240ms var(--rc-ease);
+}
+.hud[data-layout='cinema'] .rc-zone--right:hover,
+.hud[data-layout='cinema'] .rc-zone--right:focus-within,
+.hud[data-layout='cinema'] .rc-dock:hover,
+.hud[data-layout='cinema'] .rc-dock:focus-within,
+.hud[data-layout='cinema'] .rc-drawer__handle:hover,
+.hud[data-layout='cinema'] .rc-help:hover { opacity: 1; }
+
+/* --- B. EDGE TAB — right zone collapses to a vertical edge tab -------- */
+.hud[data-layout='edge'] .rc-zone--right {
+  width: 36px;
+  max-height: 200px;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  padding: 8px 0;
+  align-items: center;
+  border-radius: var(--rc-r-md) 0 0 var(--rc-r-md);
+  border-right: none;
+  overflow: hidden;
+  cursor: pointer;
+  gap: 0;
+  transition: width 240ms var(--rc-ease), max-height 240ms var(--rc-ease),
+    padding 240ms var(--rc-ease), top 240ms var(--rc-ease),
+    right 240ms var(--rc-ease), transform 240ms var(--rc-ease);
+}
+.hud[data-layout='edge'] .rc-zone--right > * { opacity: 0; pointer-events: none; }
+.hud[data-layout='edge'] .rc-zone--right::before {
+  content: 'OBJECTIVE';
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 700 11px/1 var(--rc-font-display);
+  letter-spacing: 0.2em;
+  color: var(--rc-accent);
+}
+.hud[data-layout='edge'] .rc-zone--right:hover,
+.hud[data-layout='edge'] .rc-zone--right:focus-within {
+  width: 344px;
+  max-height: calc(100vh - 168px);
+  top: var(--rc-s4);
+  right: var(--rc-s4);
+  transform: none;
+  padding: var(--rc-s4);
+  align-items: stretch;
+  border-radius: var(--rc-r-lg);
+  border-right: 1px solid var(--rc-hair);
+  gap: var(--rc-s4);
+  overflow-y: auto;
+}
+.hud[data-layout='edge'] .rc-zone--right:hover > *,
+.hud[data-layout='edge'] .rc-zone--right:focus-within > * { opacity: 1; pointer-events: auto; }
+.hud[data-layout='edge'] .rc-zone--right:hover::before,
+.hud[data-layout='edge'] .rc-zone--right:focus-within::before { content: none; }
+
+/* --- C. RIBBON — right zone becomes a slim top pill, props go away --- */
+.hud[data-layout='ribbon'] .rc-zone--right {
+  width: auto;
+  max-width: min(820px, calc(100vw - 240px));
+  left: 50%;
+  right: auto;
+  top: 64px;
+  transform: translateX(-50%);
+  max-height: none;
+  padding: 10px var(--rc-s4);
+  flex-direction: row;
+  gap: var(--rc-s4);
+  align-items: center;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--rc-s3);
+  flex: 1;
+}
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__top { gap: var(--rc-s3); }
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__concept,
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__hint,
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__progress,
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__status,
+.hud[data-layout='ribbon'] .rc-zone--right .rc-props { display: none; }
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__goal {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+  margin: 0;
+}
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__select {
+  max-width: 200px;
+  padding: 5px 28px 5px 10px;
+}
+.hud[data-layout='ribbon'] .rc-zone--right .rc-obj__chips { flex-wrap: nowrap; gap: 6px; }
+.hud[data-layout='ribbon'] .rc-zone--right .rc-chip { padding: 4px 9px 4px 6px; font-size: 11px; }
+/* Push switcher up out of the way of the ribbon */
+.hud[data-layout='ribbon'] .rc-layout-sw { top: 14px; }
+.hud[data-layout='ribbon'] .rc-zone--right { top: 60px; }
+
+/* --- D. COMPACT — same layout, smaller everything --------------------- */
+.hud[data-layout='compact'] .rc-dock__piece { width: 48px; padding: 6px 2px; gap: 4px; }
+.hud[data-layout='compact'] .rc-dock__glyph .rc-icon { width: 20px; height: 20px; }
+.hud[data-layout='compact'] .rc-dock__piece { font-size: 9.5px; }
+.hud[data-layout='compact'] .rc-dock__shell { padding: 7px var(--rc-s3); gap: var(--rc-s3); }
+.hud[data-layout='compact'] .rc-dock__tune { min-width: 170px; padding: 0 8px; }
+.hud[data-layout='compact'] .rc-dock__hint { font-size: 11px; max-width: 200px; }
+.hud[data-layout='compact'] .rc-dock__icbtn { padding: 8px; }
+.hud[data-layout='compact'] .rc-dock__ride { padding: 9px 16px; font-size: 13px; }
+.hud[data-layout='compact'] .rc-zone--right {
+  width: 264px;
+  padding: var(--rc-s3);
+  gap: var(--rc-s3);
+  max-height: calc(100vh - 140px);
+}
+.hud[data-layout='compact'] .rc-zone--right .rc-obj__concept {
+  font-size: 11.5px;
+  -webkit-line-clamp: 3;
+}
+.hud[data-layout='compact'] .rc-zone--right .rc-obj__goal { font-size: 14px; }

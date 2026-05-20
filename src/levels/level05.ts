@@ -28,7 +28,7 @@ export const level05: Level = {
   mass: 1,
   mu: 0,
   drag: 0,
-  start: { pos: [0, 25, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 25, 0], heading: [1, 0, 0], v0: 3 },
   goal: {
     pos: [150, 3, 0],
     radius: 5,
@@ -52,11 +52,11 @@ export const level05: Level = {
     sampleHint: "h_min in terms of ρ (use 'rho'); it does not depend on g.",
   },
   hint:
-    'Solve it: slope down (grade ≈ −40°, length ≈ 38 m) to drop to near ' +
-    'ground, append a loop piece (default ρ = 6, needs only 15 m of release ' +
-    'above its bottom — the 25 m platform clears it easily), then slope/' +
-    'straight to the goal ~150 m out. At the loop top gravity alone must ' +
-    'supply the centripetal force: g = v_top²/ρ ⇒ v_top² = gρ; conserve ' +
-    'energy through the 2ρ rise to get h_min = 2.5ρ. Misconception to kill: ' +
-    'the answer does NOT depend on g — the g terms cancel.',
+    'Build it: a Slope (Drop ≈ 19, Run ≈ 52) to drop near ground, append a ' +
+    'Loop (Radius 6 — needs only 15 m of release above its bottom, the 25 m ' +
+    'platform clears it), then two Straights (≈ 58, ≈ 46) to the goal ~150 m ' +
+    'out. At the loop top gravity alone supplies the centripetal force: ' +
+    'g = v_top²/ρ ⇒ v_top² = gρ; conserve energy through the 2ρ rise to get ' +
+    'h_min = 2.5ρ. Misconception to kill: the answer does NOT depend on g — ' +
+    'the g terms cancel.',
 };

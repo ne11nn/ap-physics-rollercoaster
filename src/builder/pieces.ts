@@ -1,6 +1,7 @@
 import type { Vec3 } from '../physics/vec3';
+import { sub, unit } from '../physics/vec3';
 import type { Frame } from './frame';
-import { sampleStraight, sampleArc } from './frame';
+import { sampleStraight, sampleArc, rotateAbout } from './frame';
 
 // A piece is a parametric track segment. emit() continues from the running
 // frame and returns the geometry it adds plus the frame the next piece starts
@@ -76,17 +77,46 @@ export const PIECES: Record<PieceKind, PieceDef> = {
 
   slope: {
     kind: 'slope',
-    label: 'Slope',
+    label: 'Slope / Drop',
     params: [
-      { key: 'length', label: 'Length (m)', min: 6, max: 50, step: 1, default: 18 },
-      { key: 'grade', label: 'Grade (°, − = down)', min: -55, max: 55, step: 1, default: -20 },
+      { key: 'drop', label: 'Drop (m)', min: 2, max: 28, step: 1, default: 12 },
+      { key: 'run', label: 'Run (m)', min: 10, max: 60, step: 1, default: 26 },
     ],
     emit: (f, p) => {
-      const len = g(p, 'length', 18);
-      const ang = g(p, 'grade', -20) * DEG;
-      if (Math.abs(ang) < 1e-4) return sampleStraight(f, len);
-      const radius = len / Math.abs(ang); // arc length len swept by |ang|
-      return sampleArc(f, radius, ang, 'pitch');
+      // A drop that ENDS HORIZONTAL, like a real coaster descent: an arc down
+      // then a matching arc back to level. "Slope then Straight" therefore
+      // reads exactly as a player expects — the straight is flat at the lower
+      // height, not plunging underground. Two equal arcs (same structure as
+      // the proven Dip piece) keep control-point spacing uniform, so the
+      // spline never overshoots into a phantom g-spike.
+      //
+      // Geometry of two equal arcs radius R each sweeping α (down, then up):
+      //   run  ≈ 2R·sinα,  drop ≈ 2R·(1−cosα)  ⇒  tan(α/2) = drop/run.
+      const drop = Math.max(0.5, g(p, 'drop', 12));
+      const run = Math.max(6, g(p, 'run', 26));
+      // Asymmetric: a SHARPER entry arc (the cart is slow here, so the tighter
+      // curve costs little g, and it reaches a real downhill angle within the
+      // first metre — so a cart released from REST immediately out-pulls track
+      // friction instead of sitting stuck on a too-gentle lead-in) and a
+      // GENEROUS exit arc (the cart is fast here, so a gentle curve keeps the
+      // pull-out g low). Both share the swept angle α, so the piece still ends
+      // perfectly level: "Slope then Straight" stays flat, never plunging.
+      //   run = (R_in+R_out)·sinα,  drop = (R_in+R_out)·(1−cosα)
+      //   ⇒  α = 2·atan2(drop, run),  split the total radius 28 / 72.
+      const alpha = Math.min(1.2, 2 * Math.atan2(drop, run));
+      if (alpha < 1e-3) return sampleStraight(f, run);
+      const rTot = run / Math.max(1e-3, Math.sin(alpha));
+      // Tight, SHORT entry (≤ ~11 m) so the track reaches a real downhill
+      // angle within the first metre — a cart released from rest then beats
+      // track friction immediately instead of sitting stuck on a shallow
+      // lead-in. The cart is ~stationary here so the tight curve costs ≈0 g.
+      const rIn = Math.max(6, Math.min(11, rTot * 0.16));
+      // Exit takes the rest of the radius budget (large ⇒ gentle pull-out at
+      // high speed ⇒ low g). rIn+rOut = rTot keeps drop/run exact.
+      const rOut = Math.max(12, rTot - rIn);
+      const down = sampleArc(f, rIn, -alpha, 'pitch');
+      const up = sampleArc(down.end, rOut, alpha, 'pitch');
+      return join(down, up);
     },
   },
 
@@ -163,16 +193,30 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       { key: 'bank', label: 'Bank (°)', min: 0, max: 60, step: 1, default: 25 },
     ],
     emit: (f, p) => {
+      // A FLAT horizontal turn whose BED is tilted (banked). Previously this
+      // rolled the frame first, then yawed about the now-tilted up — so the
+      // turn corkscrewed steeply uphill and never pointed at the goal. The
+      // correct read: the PATH stays level (yaw about world-up), and only the
+      // bed `up` is rolled about the local tangent for the bank, so the cart
+      // visibly leans into a turn it can actually hold to the offset goal.
+      const angle = g(p, 'angle', 80) * DEG;
+      const radius = g(p, 'radius', 18);
       const bank = g(p, 'bank', 25) * DEG;
-      const sign = Math.sign(g(p, 'angle', 80)) || 1;
-      const rolled = sampleArc(f, 1, sign * bank, 'roll'); // tilt the bed
-      const turn = sampleArc(
-        rolled.end,
-        g(p, 'radius', 18),
-        g(p, 'angle', 80) * DEG,
-        'yaw',
-      );
-      return join(rolled, turn);
+      const turn = sampleArc(f, radius, angle, 'yaw');
+      const sign = Math.sign(angle) || 1;
+      const ups = turn.ups.map((u, i) => {
+        const a = turn.points[Math.max(0, i - 1)]!;
+        const b = turn.points[Math.min(turn.points.length - 1, i + 1)]!;
+        const tan = unit(sub(b, a));
+        return unit(rotateAbout(u, tan, -sign * bank));
+      });
+      const endUp = ups[ups.length - 1] ?? turn.end.up;
+      return {
+        points: turn.points,
+        ups,
+        length: turn.length,
+        end: { pos: turn.end.pos, dir: turn.end.dir, up: endUp },
+      };
     },
   },
 

@@ -18,6 +18,12 @@ export interface CompiledTrack {
   // controlPoints index of each piece's last point, aligned 1:1 with list().
   // Lets the editor place a drag handle exactly on a selected piece's end.
   pieceEnds: number[];
+  // Arc-length s at each piece's end, aligned 1:1 with list(). The scene
+  // picker needs this to map a raycast hit-point's nearest s back to a piece.
+  pieceArcEnds: number[];
+  // End frame of each piece (position + tangent + up) for placing the gizmo
+  // arrows correctly oriented to the local track direction. 1:1 with list().
+  pieceEndFrames: Frame[];
   length: number;
   loopSpans: [number, number][]; // arc-length windows of loop pieces
   endFrame: Frame;
@@ -104,6 +110,8 @@ export class TrackBuilder {
     const points: Vec3[] = [];
     const ups: Vec3[] = [];
     const pieceEnds: number[] = []; // last controlPoints index per piece
+    const pieceArcEnds: number[] = []; // arc-length s at each piece's end
+    const pieceEndFrames: Frame[] = []; // each piece's end frame
     const cumLen: number[] = []; // cumulative arc length at each control point
     const loopSpans: [number, number][] = [];
     const forces: { from: number; to: number; n: number }[] = [];
@@ -131,6 +139,8 @@ export class TrackBuilder {
       }
       pieceEnds.push(Math.max(0, points.length - 1));
       total += r.length;
+      pieceArcEnds.push(total);
+      pieceEndFrames.push(r.end);
       if (r.isLoop) loopSpans.push([startLen, total]);
       if (r.force !== undefined && r.length > 0)
         forces.push({ from: startLen, to: total, n: r.force });
@@ -239,6 +249,8 @@ export class TrackBuilder {
       controlPoints: points,
       ups,
       pieceEnds,
+      pieceArcEnds,
+      pieceEndFrames,
       length: total,
       loopSpans,
       endFrame: frame,

@@ -25,19 +25,19 @@ export const level04: Level = {
   mass: 1,
   mu: 0.05,
   drag: 0,
-  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 3 },
   goal: {
     pos: [165, 4, 0],
-    radius: 5,
+    radius: 7,
     description: 'Ride through the valley and reach the goal.',
   },
   requirements: [{ kind: 'reach-goal' }, { kind: 'max-g', value: 6 }],
   palette: ['straight', 'slope', 'dip', 'hill', 'curve'],
   hint:
-    'Solve it: slope down (grade ≈ −40°, length ≈ 40 m), add a dip piece ' +
-    '(default depth 8 m — a curved valley, keep it wide so the bottom-of-dip ' +
-    'g-force stays under 6), then straights/slope to the goal ~165 m out. ' +
-    'Misconception to kill: friction loss is NOT just μmg·distance everywhere ' +
-    '— through the dip |N| spikes above mg, so the same μ eats a bigger bite ' +
-    'of energy exactly where the track is curved.',
+    'Build it: a big Slope (Drop ≈ 22, Run ≈ 46) to build speed, then a wide ' +
+    'Dip (Depth ≈ 6, Width ≈ 44) — keep it wide so the bottom-of-valley ' +
+    'g-force stays under 6 — then two Straights (≈ 58, ≈ 40) to the goal ' +
+    '~165 m out. Misconception to kill: friction loss is NOT just ' +
+    'μmg·distance everywhere — through the dip |N| spikes above mg, so the ' +
+    'same μ eats a bigger bite of energy exactly where the track curves.',
 };

@@ -18,7 +18,7 @@ export const sandbox: Level = {
   mass: 1,
   mu: 0,
   drag: 0,
-  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 3 },
   goal: {
     pos: [150, 3, 0],
     radius: 6,
@@ -37,9 +37,11 @@ export const sandbox: Level = {
     'booster',
   ],
   hint:
-    'No required elements. The 30 m release gives a big energy budget, so ' +
-    'almost any descending path reaches the goal. Try a loop (needs ≈ 2.5ρ ' +
-    'of height above its bottom), a banked turn, or a booster, and watch the ' +
-    'energy bar and g-force respond. Misconception to explore: brakes and ' +
-    'friction remove energy permanently; boosters add it — neither is free.',
+    'No required elements — free build. A simple win: Slope (Drop ≈ 16, ' +
+    'Run ≈ 46), Straight (≈ 58), Slope (Drop ≈ 9, Run ≈ 40), short Straight. ' +
+    'The 30 m release is a big energy budget, so almost any descending path ' +
+    'reaches the pad. Try a Loop (needs ≈ 2.5ρ of height above its bottom), ' +
+    'a Banked Turn, or a Booster and watch the energy bar and g-force ' +
+    'respond. Misconception to explore: brakes and friction remove energy ' +
+    'permanently; boosters add it — neither is free.',
 };

@@ -21,15 +21,15 @@ export const level01: Level = {
   mass: 1,
   mu: 0,
   drag: 0,
-  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 3 },
   goal: { pos: [120, 3, 0], radius: 5, description: 'Roll into the goal pad.' },
   requirements: [{ kind: 'reach-goal' }, { kind: 'max-g', value: 6 }],
   palette: ['straight', 'slope', 'hill', 'dip', 'curve'],
   hint:
-    'Solve it: add one steep slope (grade ≈ −40°, length ≈ 45 m) to drop ' +
-    'from 30 m down toward ground, then append straights (length 60) until ' +
-    'you reach the pad ~120 m out. Keep the slope gentle enough that the ' +
-    'pull-out curvature stays small so g-force never nears 6. Misconception ' +
-    'to kill: speed does not "run out" on flat ground with no friction — ' +
+    'Build it: Slope (Drop ≈ 15, Run ≈ 44), a Straight (Length ≈ 46), a ' +
+    'second Slope (Drop ≈ 12, Run ≈ 44), then a short Straight into the pad ' +
+    '~120 m out. A Slope dives then levels off, so Straights stay flat — ' +
+    'staircase down toward the green beacon. Misconception to kill: speed ' +
+    'does not "run out" on flat ground with no friction — the release ' +
     'height alone sets the speed, and it is conserved.',
 };

@@ -28,10 +28,10 @@ export const level08: Level = {
   mass: 1,
   mu: 0,
   drag: 0,
-  start: { pos: [0, 26, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 26, 0], heading: [1, 0, 0], v0: 3 },
   goal: {
     pos: [110, 4, -55],
-    radius: 6,
+    radius: 9,
     description:
       'Derive the ideal banking angle, then ride the banked turn to the goal.',
   },
@@ -52,11 +52,11 @@ export const level08: Level = {
     sampleHint: 'enter tan(θ) in terms of v, g, R  (e.g. v^2/(g*R))',
   },
   hint:
-    'Solve it: slope down (grade ≈ −35°, length ≈ 40 m) to build speed, add ' +
-    'a banked piece (default radius 18 m, ≈ −90° turn toward −z, bank ' +
-    '≈ 25°), then straights to the goal at z ≈ −55. For the gate: draw the ' +
-    'free body — normal force N perpendicular to the tilted bed and weight ' +
-    'mg. Vertical: N cosθ = mg. Horizontal: N sinθ = mv²/R. Divide; mass ' +
-    'and N cancel, leaving tan θ = v²/(gR). Misconception to kill: the ideal ' +
-    'angle depends on speed and radius, not on mass.',
+    'Build it: a Slope (Drop ≈ 18, Run ≈ 40) to build speed, a Banked Turn ' +
+    '(Turn ≈ +42°, Radius ≈ 24, Bank ≈ 22), then two Straights (≈ 64, ≈ 60) ' +
+    'to the goal. For the gate: draw the free body — normal force N ' +
+    'perpendicular to the tilted bed and weight mg. Vertical: N cosθ = mg. ' +
+    'Horizontal: N sinθ = mv²/R. Divide; mass and N cancel, leaving ' +
+    'tan θ = v²/(gR). Misconception to kill: the ideal angle depends on ' +
+    'speed and radius, not on mass.',
 };

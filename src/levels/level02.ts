@@ -22,7 +22,7 @@ export const level02: Level = {
   mass: 1,
   mu: 0,
   drag: 0,
-  start: { pos: [0, 32, 0], heading: [1, 0, 0], v0: 0 },
+  start: { pos: [0, 32, 0], heading: [1, 0, 0], v0: 3 },
   goal: { pos: [130, 4, 0], radius: 5, description: 'Reach the goal past the hill.' },
   requirements: [
     { kind: 'reach-goal' },
@@ -31,10 +31,11 @@ export const level02: Level = {
   ],
   palette: ['straight', 'slope', 'hill', 'dip', 'curve'],
   hint:
-    'Solve it: slope down (grade ≈ −35°, length ≈ 40 m) to build speed, then ' +
-    'add a hill piece (default crest 9 m — far below the 32 m release so the ' +
-    'cart clears it), then slope/straight down to the goal ~130 m out. The ' +
-    'hill satisfies has-peak. Misconception to kill: a hill does not need a ' +
-    '"running start" of speed for its own sake — what matters is that the ' +
-    'release height is above the crest so PE can pay for the climb.',
+    'Build it: a gentle Slope (Drop ≈ 9, Run ≈ 38) to lose a little height ' +
+    'and build speed, then a Hill (Crest ≈ 7, Width ≈ 40) the cart rolls ' +
+    'over, then a bigger Slope (Drop ≈ 20, Run ≈ 50) and a short Straight to ' +
+    'the goal ~130 m out. The Hill satisfies the peak requirement. ' +
+    'Misconception to kill: a hill needs no "running start" for its own sake ' +
+    '— what matters is that the release height is above the crest so PE pays ' +
+    'for the climb.',
 };
