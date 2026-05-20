@@ -21,6 +21,7 @@ export type PieceKind =
   | 'var-brake'
   | 'spring-launcher'
   | 'friction-zone'
+  | 'precise-loop'
   | 'goal';
 
 export interface PieceParam {
@@ -245,6 +246,22 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       { key: 'mu', label: 'μ', min: 0.05, max: 0.6, step: 0.01, default: 0.25 },
     ],
     emit: (f, p) => sampleStraight(f, g(p, 'length', 8)),
+  },
+
+  // Precise-radius loop: a vertical loop with the radius locked by the level
+  // designer (via PhysicsCharacterization, mirrored to params.radius at load
+  // time). Same geometry as 'loop' but the radius is treated as fixed —
+  // levels can demand a specific entry speed knowing h_min = 2.5·rho.
+  'precise-loop': {
+    kind: 'precise-loop',
+    label: 'Precise Loop',
+    params: [
+      { key: 'radius', label: 'Radius ρ (m)', min: 4, max: 12, step: 0.5, default: 6 },
+    ],
+    emit: (f, p) => {
+      const r = sampleArc(f, g(p, 'radius', 6), 2 * Math.PI, 'pitch');
+      return { ...r, isLoop: true };
+    },
   },
 };
 
