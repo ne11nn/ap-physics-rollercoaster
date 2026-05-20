@@ -270,7 +270,7 @@ export class Game {
   // user's current orbit view stays put and the slider being dragged is not
   // destroyed by a props re-render.
   private recompile(structural: boolean): void {
-    this.compiled = this.builder.compile();
+    this.compiled = this.builder.compile(this.level?.mass ?? 1);
     this.track = new Track3D(this.compiled.controlPoints, false);
     if (this.trackMesh) {
       this.scene.scene.remove(this.trackMesh.group);
@@ -357,11 +357,14 @@ export class Game {
     );
     const inLoop = (s: number): boolean =>
       loopSpans.some(([a, b]) => s >= a && s <= b);
+    // Spring launcher (when present) replaces the level's release-from-rest v0
+    // with the launch speed v0 = x * sqrt(k/m). Computed in TrackBuilder.compile.
+    const v0 = this.compiled.springLauncher?.v0 ?? L.start.v0;
     this.sim = new Simulation(
       this.track,
       { g: L.g, mass: L.mass, mu: L.mu, drag: L.drag },
       0,
-      L.start.v0,
+      v0,
       {
         loopRegion: loopSpans.length ? inLoop : undefined,
         appliedForce: (s) => this.compiled.appliedForceAt(s),
@@ -372,7 +375,7 @@ export class Game {
       this.track,
       { g: L.g, mass: L.mass, mu: 0, drag: 0 },
       0,
-      L.start.v0,
+      v0,
       { goalS: this.track.length },
     );
     this.mode = 'RIDE';
