@@ -23,6 +23,10 @@ export interface SimOptions {
   // (booster), - opposing +s (brake). Non-conservative external work, so
   // KE+PE+eThermal changes by exactly ∫F·ds (energy injected/removed).
   appliedForce?: (s: number) => number;
+  // Optional per-arc-length friction coefficient. Returning a number takes
+  // precedence over cfg.mu; returning null means "use the global cfg.mu".
+  // Used for friction-zone primitives that override mu over a span.
+  muOverride?: (s: number) => number | null;
 }
 
 export class Simulation {
@@ -64,6 +68,7 @@ export class Simulation {
       dt,
       this.cfg,
       this.opts.appliedForce,
+      this.opts.muOverride,
     );
     const f = this.track.frameAt(next.s);
     const Nmag = normalForceMag(f, next.v, this.cfg);

@@ -30,12 +30,18 @@ export const normalForceMag = (
 };
 
 // Kinetic-friction deceleration magnitude: a_fric = μ|N|/m. Always opposes motion.
+// The optional muOverride lets callers (the integrator, when a friction-zone
+// covers the current position) supply a per-position mu that takes precedence
+// over cfg.mu.
 export const frictionAccelMag = (
   frame: TrackFrame,
   v: number,
   cfg: SimConfig,
-): number =>
-  cfg.mu <= 0 ? 0 : (cfg.mu * normalForceMag(frame, v, cfg)) / cfg.mass;
+  muOverride?: number,
+): number => {
+  const mu = muOverride ?? cfg.mu;
+  return mu <= 0 ? 0 : (mu * normalForceMag(frame, v, cfg)) / cfg.mass;
+};
 
 // Quadratic air-drag deceleration magnitude: a_drag = (drag * v^2)/m.
 export const dragAccelMag = (v: number, cfg: SimConfig): number =>

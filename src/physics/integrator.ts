@@ -24,10 +24,11 @@ const aDissipative = (
   s: number,
   vel: number,
   cfg: SimConfig,
+  mu: number,
 ): number => {
   if (vel === 0) return 0;
   const f = track.frameAt(s);
-  const mag = frictionAccelMag(f, vel, cfg) + dragAccelMag(vel, cfg);
+  const mag = frictionAccelMag(f, vel, cfg, mu) + dragAccelMag(vel, cfg);
   return -Math.sign(vel) * mag;
 };
 
@@ -35,26 +36,31 @@ const aDissipative = (
 // positive = forward (booster), negative = opposes +s (brake fins / LIMs). It
 // is non-conservative and position-dependent (like the conservative term it
 // depends only on s, so it doesn't break the symplectic structure when zero).
-// When omitted the behaviour is byte-identical to before, so the 7 mandatory
-// gates are unaffected.
+//
+// The optional muOverride lets callers (Simulation, when a friction-zone covers
+// the current position) supply a per-position mu that takes precedence over
+// cfg.mu. When both appliedForce and muOverride are omitted, behaviour is
+// byte-identical to before, so the 7 mandatory gates are unaffected.
 export function velocityVerletStep(
   track: Track3D,
   st: CarState,
   dt: number,
   cfg: SimConfig,
   appliedForce?: (s: number) => number,
+  muOverride?: (s: number) => number | null,
 ): CarState {
   const aApp = (s: number): number =>
     appliedForce ? appliedForce(s) / cfg.mass : 0;
+  const muAt = (s: number): number => muOverride?.(s) ?? cfg.mu;
   const aC0 = aConservative(track, st.s, cfg);
-  const aD0 = aDissipative(track, st.s, st.v, cfg);
+  const aD0 = aDissipative(track, st.s, st.v, cfg, muAt(st.s));
   const a0 = aC0 + aD0 + aApp(st.s);
 
   const sNew = st.s + st.v * dt + 0.5 * a0 * dt * dt;
   const vHalf = st.v + 0.5 * a0 * dt;
 
   const aC1 = aConservative(track, sNew, cfg);
-  const aD1 = aDissipative(track, sNew, vHalf, cfg);
+  const aD1 = aDissipative(track, sNew, vHalf, cfg, muAt(sNew));
   const a1 = aC1 + aD1 + aApp(sNew);
 
   const vNew = st.v + 0.5 * (a0 + a1) * dt;
@@ -64,8 +70,9 @@ export function velocityVerletStep(
   // start-of-step state; |ds| = |sNew - s|.
   const f0 = track.frameAt(st.s);
   const ds = Math.abs(sNew - st.s);
+  const muStart = muAt(st.s);
   const fricForce =
-    cfg.mu > 0 ? cfg.mu * normalForceMag(f0, st.v, cfg) : 0;
+    muStart > 0 ? muStart * normalForceMag(f0, st.v, cfg) : 0;
   const dragForce = cfg.drag > 0 ? cfg.drag * st.v * st.v : 0;
   const dThermal = (fricForce + dragForce) * ds;
 
