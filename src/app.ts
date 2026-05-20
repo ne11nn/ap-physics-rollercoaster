@@ -357,9 +357,32 @@ export class Game {
     );
     const inLoop = (s: number): boolean =>
       loopSpans.some(([a, b]) => s >= a && s <= b);
+    // Map builder-length s to track-length s using the same fraction-of-total
+    // remap as loopSpans.
+    const remap = (sBuilder: number): number => (sBuilder / bTotal) * tLen;
     // Spring launcher (when present) replaces the level's release-from-rest v0
     // with the launch speed v0 = x * sqrt(k/m). Computed in TrackBuilder.compile.
     const v0 = this.compiled.springLauncher?.v0 ?? L.start.v0;
+    // Friction zones: muAt is keyed by builder s; convert track s back before lookup.
+    const muOverride = this.compiled.muAt
+      ? (s: number): number | null =>
+          this.compiled.muAt((s * bTotal) / tLen)
+      : undefined;
+    // Speed gates: remap their s into track-length space.
+    const gates = this.compiled.speedGates.map((g) => ({
+      s: remap(g.s),
+      gateId: g.gateId,
+    }));
+    // Launch ramp: remap sEnd; pos/dir come from world space, no remap.
+    const launchRamp = this.compiled.launchRamp
+      ? {
+          sEnd: remap(this.compiled.launchRamp.sEnd),
+          pos: this.compiled.launchRamp.pos,
+          dir: this.compiled.launchRamp.dir,
+          catchPos: this.compiled.launchRamp.catchPos,
+          catchRadius: this.compiled.launchRamp.catchRadius,
+        }
+      : undefined;
     this.sim = new Simulation(
       this.track,
       { g: L.g, mass: L.mass, mu: L.mu, drag: L.drag },
@@ -367,8 +390,11 @@ export class Game {
       v0,
       {
         loopRegion: loopSpans.length ? inLoop : undefined,
-        appliedForce: (s) => this.compiled.appliedForceAt(s),
+        appliedForce: (s) => this.compiled.appliedForceAt((s * bTotal) / tLen),
         goalS: this.track.length,
+        muOverride,
+        gates: gates.length ? gates : undefined,
+        launchRamp,
       },
     );
     this.ghost = new Simulation(
@@ -399,15 +425,20 @@ export class Game {
   }
 
   private lastRun(): RunResult {
+    const finalV = this.sim?.state.v ?? 0;
+    const finalKE = 0.5 * this.level.mass * finalV * finalV;
     return {
       reachedGoal: this.lastReached,
       maxGForce: this.maxG,
       loopDetached: this.lastFailure === 'loop-top-detach',
       failure: this.lastFailure,
-      finalV: 0,
-      finalKE: 0,
-      gateSpeeds: {},
-      energyLost: 0,
+      finalV,
+      finalKE,
+      gateSpeeds: { ...(this.sim?.gateSpeeds ?? {}) },
+      landedAt: this.sim?.ballistic?.landingPos as
+        | [number, number, number]
+        | undefined,
+      energyLost: this.sim?.state.eThermal ?? 0,
     };
   }
   private lastReached = false;
