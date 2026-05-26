@@ -2,18 +2,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Track3D } from '../physics/Track3D';
 
-// Three camera modes, each with a human label for the dock toggle:
+// Two camera modes, each with a human label for the dock toggle:
 //  orbit  — free OrbitControls (drag-orbit, right-drag pan, wheel zoom,
 //           damped, distance-clamped). Default while BUILDING.
 //  chase  — cinematic follow during a ride: behind-and-above the cart,
-//           smoothed, framed so the hill/loop and the coaster read.
-//  rider  — on-board POV looking down the track (the beloved on-ride cam).
-export type CamMode = 'orbit' | 'chase' | 'rider';
-export const CAM_MODES: CamMode[] = ['orbit', 'chase', 'rider'];
+//           smoothed, framed so the hill/loop and the coaster read. The SAME
+//           rig follows the cart through a ballistic launch (see followPoint),
+//           so Follow stays on the cart even when it leaves the rails midair.
+export type CamMode = 'orbit' | 'chase';
+export const CAM_MODES: CamMode[] = ['orbit', 'chase'];
 export const CAM_LABELS: Record<CamMode, string> = {
   orbit: 'Orbit',
   chase: 'Follow',
-  rider: 'On-Ride',
 };
 
 export class Cameras {
@@ -24,8 +24,6 @@ export class Cameras {
   private radius = 30;
   private chasePos = new THREE.Vector3();
   private chaseLook = new THREE.Vector3();
-  private riderPos = new THREE.Vector3();
-  private riderLook = new THREE.Vector3();
   // Extra world points (start pad, goal pad) the framing must always include
   // so the player can see where they are building from and to.
   private focus: THREE.Vector3[] = [];
@@ -124,6 +122,30 @@ export class Cameras {
     }
   }
 
+  // Follow an airborne cart through a ballistic launch with the SAME chase rig
+  // used on the rails, so the Follow camera carries seamlessly off the track and
+  // into the air instead of cutting to a detached shot. `dir` is the cart's
+  // instantaneous velocity direction, so the camera noses up over the apex and
+  // tips down into the descent. In Orbit the user keeps full control — we only
+  // tick the damped controls so the view stays live while the cart flies.
+  followPoint(
+    p: [number, number, number],
+    dir: [number, number, number],
+    dt: number,
+  ): void {
+    if (this.mode === 'orbit') {
+      this.controls.enabled = true;
+      this.controls.update();
+      return;
+    }
+    this.controls.enabled = false;
+    const pos = new THREE.Vector3(p[0], p[1], p[2]);
+    const T = new THREE.Vector3(dir[0], dir[1], dir[2]);
+    if (T.lengthSq() < 1e-9) T.set(1, 0, 0);
+    T.normalize();
+    this.applyChase(pos, T, dt);
+  }
+
   // Temporarily suspend orbit input (used while dragging a piece handle so the
   // drag edits the piece instead of orbiting the camera).
   setControlsEnabled(on: boolean): void {
@@ -136,46 +158,33 @@ export class Cameras {
       this.controls.update();
       return;
     }
+    // Chase: read the cart's frame on the track and hand it to the shared rig.
     this.controls.enabled = false;
     const f = track.frameAt(s);
     const pos = new THREE.Vector3(f.r[0], f.r[1], f.r[2]);
     const T = new THREE.Vector3(f.T[0], f.T[1], f.T[2]).normalize();
-    const k = Math.min(1, dt * 3.2); // smoothing factor (frame-rate safe)
+    this.applyChase(pos, T, dt);
+  }
 
-    if (this.mode === 'chase') {
-      // Behind and above the cart, biased to keep the surrounding track in
-      // shot. Looks ahead of the cart so the player sees what's coming.
-      const back = T.clone().multiplyScalar(-9);
-      const want = pos
-        .clone()
-        .add(back)
-        .add(new THREE.Vector3(0, 4.4, 0));
-      const wantLook = pos.clone().add(T.clone().multiplyScalar(7));
-      wantLook.y += 1;
-      if (this.chasePos.lengthSq() === 0) {
-        this.chasePos.copy(want);
-        this.chaseLook.copy(wantLook);
-      }
-      this.chasePos.lerp(want, k);
-      this.chaseLook.lerp(wantLook, k);
-      this.camera.position.copy(this.chasePos);
-      this.camera.lookAt(this.chaseLook);
-    } else {
-      // On-ride POV: just above the rail at the cart, looking down-track.
-      const up = new THREE.Vector3(0, 1, 0);
-      const eyeWant = pos.clone().addScaledVector(up, 1.15);
-      const lookWant = pos
-        .clone()
-        .addScaledVector(T, 9)
-        .addScaledVector(up, 0.6);
-      if (this.riderPos.lengthSq() === 0) {
-        this.riderPos.copy(eyeWant);
-        this.riderLook.copy(lookWant);
-      }
-      this.riderPos.lerp(eyeWant, Math.min(1, dt * 9));
-      this.riderLook.lerp(lookWant, Math.min(1, dt * 9));
-      this.camera.position.copy(this.riderPos);
-      this.camera.lookAt(this.riderLook);
+  // The chase rig: ride behind-and-above the cart along its travel direction T,
+  // looking ahead so the player sees what's coming. Smoothed (frame-rate safe)
+  // and shared by the on-track follow (update) and the airborne follow
+  // (followPoint), so the two phases never snap when the cart leaves the rails.
+  private applyChase(pos: THREE.Vector3, T: THREE.Vector3, dt: number): void {
+    const k = Math.min(1, dt * 3.2);
+    const want = pos
+      .clone()
+      .addScaledVector(T, -9)
+      .add(new THREE.Vector3(0, 4.4, 0));
+    const wantLook = pos.clone().addScaledVector(T, 7);
+    wantLook.y += 1;
+    if (this.chasePos.lengthSq() === 0) {
+      this.chasePos.copy(want);
+      this.chaseLook.copy(wantLook);
     }
+    this.chasePos.lerp(want, k);
+    this.chaseLook.lerp(wantLook, k);
+    this.camera.position.copy(this.chasePos);
+    this.camera.lookAt(this.chaseLook);
   }
 }

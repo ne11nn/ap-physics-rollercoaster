@@ -1,13 +1,12 @@
 import type { PieceKind } from '../builder/pieces';
 import { PIECES } from '../builder/pieces';
-import type { PieceInstance } from '../builder/TrackBuilder';
 import { CAM_MODES, CAM_LABELS, type CamMode } from '../render/Cameras';
 import './v2.css';
 
 // Bottom zone. Left cluster: piece buttons + Undo. Center: the selected
 // piece's name and per-param −/+ steppers (the precise, always-works editor —
 // equal in status to scene dragging, never hidden behind a panel). Right
-// cluster: Recenter, a labelled camera switch (Orbit / Follow / On-Ride),
+// cluster: Recenter, a labelled camera switch (Orbit / Follow),
 // and the primary Test Ride.
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -35,6 +34,13 @@ const PIECE_ICON: Record<string, string> = {
   brake:
     '<rect x="4" y="6" width="16" height="12" rx="1.5"/><line x1="9" y1="6" x2="9" y2="18"/><line x1="14" y1="6" x2="14" y2="18"/>',
   booster: '<polyline points="3 7 9 12 3 17"/><polyline points="11 7 17 12 11 17"/>',
+  'var-booster': '<polyline points="3 8 8 12 3 16"/><polyline points="10 8 15 12 10 16"/><path d="M18 7v10"/>',
+  'var-brake': '<rect x="4" y="7" width="14" height="10" rx="1.5"/><path d="M8 7v10M12 7v10"/><polyline points="22 9 19 12 22 15"/>',
+  'friction-zone': '<line x1="3" y1="16" x2="21" y2="16"/><path d="M5 16l2-3M9 16l2-3M13 16l2-3M17 16l2-3"/>',
+  'precise-loop': '<circle cx="12" cy="11" r="6"/><path d="M12 17v4"/>',
+  'speed-gate': '<path d="M5 20V11a7 7 0 0 1 14 0v9"/><line x1="3" y1="20" x2="21" y2="20"/>',
+  'spring-launcher': '<path d="M3 12h2l2-4 2 8 2-8 2 8 2-4h2"/><path d="M21 8v8"/>',
+  'launch-ramp': '<path d="M3 19L19 7"/><polyline points="13 7 19 7 19 13"/>',
   start: '<circle cx="12" cy="12" r="6"/>',
   goal: '<polyline points="5 12 10 17 19 7"/>',
 };
@@ -46,7 +52,6 @@ const CENTER = '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M1
 export interface DockHooks {
   onPick: (k: PieceKind) => void;
   onUndo: () => void;
-  onStep: (key: string, dir: -1 | 1) => void;
   onTestRide: () => void;
   onCamMode: (m: CamMode) => void;
   onRecenter: () => void;
@@ -55,7 +60,6 @@ export interface DockHooks {
 export class Dock {
   readonly el: HTMLElement;
   private pieceRow: HTMLElement;
-  private tune: HTMLElement;
   private rideBtn: HTMLButtonElement;
   private rideLabel: HTMLSpanElement;
   private rideIcon: HTMLSpanElement;
@@ -78,16 +82,12 @@ export class Dock {
 
     const undo = this.iconBtn('Undo last piece', UNDO, () => hooks.onUndo());
 
-    this.tune = document.createElement('div');
-    this.tune.className = 'rc-dock__tune';
-    this.setSelected(null);
-
     const recenter = this.iconBtn('Recenter the view on the whole track', CENTER, () =>
       hooks.onRecenter(),
     );
 
-    // Labelled camera switch — the on-ride POV is a headline feature in every
-    // coaster game, so it must be discoverable, not hidden behind a cycle.
+    // Labelled camera switch — Orbit for building, Follow for riding (and the
+    // launch arc); kept as a visible segment, not hidden behind a cycle.
     this.camSeg = document.createElement('div');
     this.camSeg.className = 'rc-dock__seg';
     this.camSeg.setAttribute('role', 'group');
@@ -123,7 +123,7 @@ export class Dock {
     right.className = 'rc-dock__group';
     right.append(recenter, this.camSeg, this.rideBtn);
 
-    shell.append(left, this.tune, right);
+    shell.append(left, right);
     this.el.append(shell);
   }
 
@@ -166,52 +166,6 @@ export class Dock {
   setCamMode(m: CamMode): void {
     for (const [mode, btn] of this.camBtns) {
       btn.setAttribute('aria-pressed', String(mode === m));
-    }
-  }
-
-  setSelected(piece: PieceInstance | null): void {
-    this.tune.replaceChildren();
-    if (!piece || piece.kind === 'start' || piece.kind === 'goal') {
-      const hint = document.createElement('span');
-      hint.className = 'rc-dock__hint';
-      hint.textContent =
-        'Pick a piece in the dock to add it, then click it to shape it here.';
-      this.tune.append(hint);
-      return;
-    }
-    const def = PIECES[piece.kind];
-    const name = document.createElement('span');
-    name.className = 'rc-dock__pname';
-    name.textContent = def.label;
-    this.tune.append(name);
-    for (const p of def.params) {
-      const cur = piece.params[p.key] ?? p.default;
-      const cell = document.createElement('div');
-      cell.className = 'rc-dock__param';
-      const lbl = document.createElement('span');
-      lbl.className = 'rc-dock__plabel';
-      lbl.textContent = p.label;
-      const ctrl = document.createElement('div');
-      ctrl.className = 'rc-dock__stepper';
-      const minus = document.createElement('button');
-      minus.type = 'button';
-      minus.className = 'rc-dock__step';
-      minus.textContent = '−';
-      minus.setAttribute('aria-label', `Decrease ${p.label}`);
-      minus.addEventListener('click', () => this.hooks.onStep(p.key, -1));
-      const val = document.createElement('span');
-      val.className = 'rc-dock__pval';
-      const isInt = Number.isInteger(p.step);
-      val.textContent = isInt ? String(Math.round(cur)) : cur.toFixed(1);
-      const plus = document.createElement('button');
-      plus.type = 'button';
-      plus.className = 'rc-dock__step';
-      plus.textContent = '+';
-      plus.setAttribute('aria-label', `Increase ${p.label}`);
-      plus.addEventListener('click', () => this.hooks.onStep(p.key, 1));
-      ctrl.append(minus, val, plus);
-      cell.append(lbl, ctrl);
-      this.tune.append(cell);
     }
   }
 

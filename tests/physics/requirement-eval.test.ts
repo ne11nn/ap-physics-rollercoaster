@@ -40,6 +40,8 @@ function runOk(overrides: Partial<RunResult> = {}): RunResult {
     finalKE: 0,
     gateSpeeds: {},
     energyLost: 0,
+    maxSpeed: 0,
+    airtime: 0,
     ...overrides,
   };
 }

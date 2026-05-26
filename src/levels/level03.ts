@@ -1,50 +1,107 @@
 import type { Level } from './types';
 
-// L3 — Friction Introduced. AP Physics C, Unit 2 (Work–Energy, non-conservative
-// forces). With mu > 0 the work–energy theorem reads ½mv_f² = mg·Δh − W_fric,
-// where W_fric = ∫μ|N| ds is energy turned irreversibly to heat. On nearly
-// flat ground |N| ≈ mg, so the loss grows ≈ μmg per metre — distance now
-// costs energy. The predict gate (verbatim from v1 level03) forces the
-// student to account for the heat already removed before they run.
+// L3 — Work–energy theorem with non-conservative kinetic friction (AP Physics C
+// Unit 2). The cart is released from a LAUNCH TOWER of height h (the free
+// variable), runs down a locked frictionless descent, crosses a flat patch of
+// length L with kinetic-friction coefficient mu, and must arrive at the goal
+// just past the patch at a required speed v_g. The FRQ derives the friction
+// work, the exit speed, and the exact tower height that produces v_g — and a
+// speed sensor at the goal enforces it, so getting the friction accounting wrong
+// (or just over-dropping) misses the target. THIS is what makes friction bite:
+// the drop you need is set entirely by how much energy the patch removes.
 //
-// Solvability: start y = 30, goal y = 3 (Δh = 27 m → 264.6 J/kg released).
-// Goal is 230 m out. Worst-case friction loss along a near-flat run at
-// mu = 0.06 ≈ μ·g·s ≈ 0.06·9.8·230 ≈ 135 J/kg, leaving ~130 J/kg of kinetic
-// margin at the goal — winnable on a steep-drop-then-long-flat layout, with
-// the thermal slice of the energy bar visibly growing the whole way.
-
+// Worked physics (release height h, frictionless descent, flat patch then goal):
+//   (a) On flat ground N⊥motion, so W_N = 0 (only friction does work).
+//   (b) W_fric = f L = mu m g L (energy removed on the patch).
+//   (c) Work–energy, release to patch exit:  1/2 m v_f^2 = mgh - mu m g L
+//         => v_f = sqrt(2g(h - mu L)).
+//   (d) Set v_f = v_g and solve for the tower height: h = mu L + v_g^2/(2g).
+//   (e) Calculate it. At mu=0.25, L=12, g=9.8, v_g=10: h = 3 + 5.10 = 8.10 m.
+// The tower defaults to 5 m (below 8.10), so the cart arrives UNDER v_g until the
+// student derives h and raises the tower. The 'after' speed gate confirms v_f and
+// also enforces the v_g objective.
 export const level03: Level = {
   id: 3,
-  title: 'Friction Introduced',
+  title: 'The Friction Flat',
   concept:
-    'Friction is non-conservative: ½mv_f² = mg·Δh − W_fric, with ' +
-    'W_fric = ∫μ|N| ds removed from mechanical energy as heat. On flat ground ' +
-    '|N| ≈ mg, so the loss grows ≈ μmg per metre — distance now costs energy.',
-  g: 9.8,
-  mass: 1,
-  mu: 0.06,
-  drag: 0,
-  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 3 },
-  goal: {
-    pos: [230, 3, 0],
-    radius: 5,
-    description: 'Cross the long friction flat and reach the goal.',
+    'Friction is non-conservative: the work–energy theorem $\\tfrac12 m v_f^2 = ' +
+    'mg\\,h - \\mu m g L$ on a flat patch. The drop the cart needs to hit the goal ' +
+    'speed is set by how much energy the patch removes — set the tower to it.',
+  g: 9.8, mass: 1, mu: 0.0, drag: 0,
+  // Start Y = the tower's default height (5 m, below h=8.1 so the cart arrives
+  // under v_g until the student derives + raises it).
+  start: { pos: [0, 5, 0], heading: [1, 0, 0], v0: 0 },
+  // Green goal pad just past the patch + the speed sensor; arriving here at v_g
+  // is the objective.
+  goal: { pos: [56, 0, 0], radius: 5, description: 'Cross the friction patch and reach the green goal at the required speed.' },
+  towerHeight: { descentParam: true },
+  frq: {
+    scenario:
+      'A cart of mass $m$ is released from rest at the top of a launch tower a ' +
+      'height $h$ above a flat friction patch of length $L$ and coefficient $\\mu$. ' +
+      'A frictionless descent leads into the patch; beyond it the goal demands an ' +
+      'arrival speed $v_g$. You set the tower height $h$. Express algebraic answers ' +
+      'in terms of $m$, $g$, $h$, $L$, $\\mu$, and $v_g$.',
+    givens: [
+      { sym: 'h', label: 'tower height (release height)', unit: 'm', value: 5, range: [3, 16], editable: true, variable: true },
+      { sym: 'mu', label: 'patch friction coefficient', unit: '', value: 0.25, range: [0.15, 0.35], editable: true },
+      { sym: 'L', label: 'patch length', unit: 'm', value: 12, range: [8, 16], editable: true },
+      { sym: 'vg', label: 'required speed at the goal', unit: 'm/s', value: 10, range: [6, 14], editable: false },
+      { sym: 'm', label: 'cart mass', unit: 'kg', value: 1, range: [0.5, 2], editable: false },
+      { sym: 'g', label: 'gravity', unit: 'm/s^2', value: 9.8, range: [9, 10], editable: false },
+    ],
+    freeVar: 'h',
+    parts: [
+      { id: 'a', kind: 'choice', points: 2,
+        prompt: 'While the cart crosses the flat patch, the work done on it by the normal force $N$ is:',
+        choices: [
+          'positive, because $N$ supports the cart',
+          'negative, because $N$ opposes the motion',
+          'zero, because $N$ is perpendicular to the displacement',
+          'equal in magnitude to the friction work',
+        ],
+        correct: 2,
+        solution: 'On flat ground $\\vec N$ points straight up while the displacement is horizontal, so $\\vec N\\cdot\\vec d = 0$. Only friction does work.' },
+      { id: 'b', kind: 'symbolic', points: 3,
+        prompt: 'Derive the magnitude of the work done by friction $W_{fric}$ across the patch.',
+        canonical: (e) => e.mu! * e.m! * e.g! * e.L!, sampleHint: 'in terms of mu, m, g, L',
+        solution: 'On flat ground $|N|=mg$, so $f=\\mu mg$ and $W_{fric}=fL=\\mu m g L$ (energy removed).' },
+      { id: 'c', kind: 'symbolic', points: 4,
+        prompt: 'Apply the work–energy theorem from release (rest at height $h$) to the patch exit to derive the exit speed $v_f$.',
+        canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), sampleHint: 'in terms of g, h, mu, L',
+        solution: '$\\tfrac12 m v_f^2 = mgh-\\mu m g L\\Rightarrow v_f=\\sqrt{2g\\,(h-\\mu L)}$. The mass cancels.' },
+      { id: 'd', kind: 'symbolic', points: 5,
+        prompt: 'The cart must reach the goal at exactly $v_g$. Set your $v_f$ from (c) equal to $v_g$ and solve for the tower height $h$.',
+        canonical: (e) => e.mu! * e.L! + (e.vg! * e.vg!) / (2 * e.g!), sampleHint: 'in terms of mu, L, vg, g',
+        solution: 'Set $\\sqrt{2g(h-\\mu L)}=v_g$, square: $2g(h-\\mu L)=v_g^2$, so $h=\\mu L + \\dfrac{v_g^{2}}{2g}$.' },
+      { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.2,
+        prompt: 'Calculate the tower height $h$ for this level\'s values — the height to set the tower to.',
+        canonical: (e) => e.mu! * e.L! + (e.vg! * e.vg!) / (2 * e.g!),
+        solution: '$h=\\mu L + v_g^2/2g = 0.25(12) + 10^2/(2\\cdot 9.8) = 3 + 5.10 \\approx 8.10$ m.' },
+    ],
+    // Confirm the exit speed at the gate just past the patch matches v_f for the
+    // tower's actual height.
+    confirm: { partId: 'c', measure: 'speed-at-gate', gateId: 'after',
+      canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), tolerance: 0.6 },
   },
-  requirements: [{ kind: 'reach-goal' }],
-  palette: ['straight', 'slope', 'hill', 'dip', 'curve'],
-  gate: {
-    kind: 'predict',
-    checkpointFraction: 0.55,
-    prompt:
-      'Before running: predict the car’s kinetic energy (J) when it is ' +
-      '55% along the track — out on the long friction flat. Account for the ' +
-      'energy friction has already removed, not just the height drop.',
-  },
+  givenDrives: { mu: { pieceKind: 'friction-zone', param: 'mu' }, L: { pieceKind: 'friction-zone', param: 'length' } },
+  fixedPre: [
+    // Locked frictionless descent; its drop tracks the tower height.
+    { kind: 'slope', params: { drop: 5, run: 30 } },
+  ],
+  fixedPost: [
+    { kind: 'friction-zone', params: { length: 12, mu: 0.25 }, characterization: { kind: 'friction-zone', mu: 0.25, L: 12 } },
+    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'after', targetV: 10, tolerance: 0.6 } },
+    { kind: 'straight', params: { length: 12 } },
+  ],
+  requirements: [
+    { kind: 'frq-solved' },
+    { kind: 'speed-at-gate', gateId: 'after', target: 10, tolerance: 0.6 },
+    { kind: 'reach-goal' },
+  ],
+  palette: [],
   hint:
-    'Build it: one big Slope (Drop ≈ 24, Run ≈ 48) to convert almost all the ' +
-    'height into speed early, then chain three long Straights (Length 60) ' +
-    'for the ~190 m friction flat to the goal. Watch the amber thermal slice ' +
-    'grow ≈ μmg per metre — that area is ∫μ|N| ds. Misconception to kill: ' +
-    '"friction just slows you a little" — over a long flat it drains a ' +
-    'large, unrecoverable chunk of energy, so the margin at the goal is thin.',
+    'Part (e) gives the tower height: $h=\\mu L + v_g^2/2g \\approx 8.1$ m. Too low ' +
+    'and friction bleeds the cart below $v_g$; too high and it overshoots. The ' +
+    'amber thermal slice on the energy bar is the friction loss $\\mu m g L$.',
 };

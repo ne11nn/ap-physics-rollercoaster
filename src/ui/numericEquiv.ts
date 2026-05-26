@@ -38,6 +38,72 @@ function isIdentPart(c: string): boolean {
   return isIdentStart(c) || isDigit(c);
 }
 
+// Classify one identifier name as a function, constant, or known variable.
+// Returns null when it matches none, so the caller can try a greedy split.
+function classifyName(name: string, known: Set<string>): Token | null {
+  const lower = name.toLowerCase();
+  if (FUNCS.has(lower)) return { kind: 'func', value: lower };
+  if (lower in CONSTS) return { kind: 'num', value: lower, num: CONSTS[lower] };
+  if (known.has(name)) return { kind: 'var', value: name };
+  return null;
+}
+
+// Emit tokens for one identifier RUN. A run that is itself a known name stays
+// intact (so multi-letter variables `mu`, `v0`, `v_in`, the constant `pi`, and
+// functions like `sqrt` are never split). Otherwise greedily split it
+// left-to-right into the longest known names, so physics shorthand reads as an
+// implicit product: `mgh` -> m*g*h, the `gH` in `2gH` -> g*H. Throws only when
+// a leftover matches nothing (a genuine unknown identifier).
+function emitIdentRun(run: string, known: Set<string>, out: Token[]): void {
+  const whole = classifyName(run, known);
+  if (whole) {
+    out.push(whole);
+    return;
+  }
+  let i = 0;
+  while (i < run.length) {
+    let matched: Token | null = null;
+    let matchedLen = 0;
+    for (let len = run.length - i; len >= 1; len--) {
+      const t = classifyName(run.slice(i, i + len), known);
+      if (t) {
+        matched = t;
+        matchedLen = len;
+        break;
+      }
+    }
+    if (!matched) throw new Error(`Unknown identifier: ${run}`);
+    out.push(matched);
+    i += matchedLen;
+  }
+}
+
+// Insert an explicit `*` wherever two atoms sit adjacent with no operator
+// between them — "2H", "2(H)", "H(D)", "(g)(h)", "D sqrt(...)", and the
+// var-var pairs produced by emitIdentRun ("mgh"). An atom ENDS with a number,
+// variable, or ')'; the next atom STARTS with a number, variable, function, or
+// '('. Run after the lexer so unary-minus detection (which reads the raw token
+// stream) is unaffected, and so both the checker and the preview see the same
+// implicit products.
+function insertImplicitMul(tokens: Token[]): Token[] {
+  const out: Token[] = [];
+  for (const cur of tokens) {
+    const prev = out[out.length - 1];
+    if (prev) {
+      const ends =
+        prev.kind === 'num' || prev.kind === 'var' || prev.kind === 'rparen';
+      const starts =
+        cur.kind === 'num' ||
+        cur.kind === 'var' ||
+        cur.kind === 'func' ||
+        cur.kind === 'lparen';
+      if (ends && starts) out.push({ kind: 'op', value: '*' });
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
 function tokenize(src: string, vars: string[]): Token[] {
   const known = new Set(vars);
   const out: Token[] = [];
@@ -95,17 +161,7 @@ function tokenize(src: string, vars: string[]): Token[] {
     if (isIdentStart(c)) {
       let j = i;
       while (j < n && isIdentPart(src[j] as string)) j++;
-      const name = src.slice(i, j);
-      const lower = name.toLowerCase();
-      if (FUNCS.has(lower)) {
-        out.push({ kind: 'func', value: lower });
-      } else if (lower in CONSTS) {
-        out.push({ kind: 'num', value: lower, num: CONSTS[lower] });
-      } else if (known.has(name)) {
-        out.push({ kind: 'var', value: name });
-      } else {
-        throw new Error(`Unknown identifier: ${name}`);
-      }
+      emitIdentRun(src.slice(i, j), known, out);
       i = j;
       continue;
     }
@@ -148,7 +204,7 @@ function tokenize(src: string, vars: string[]): Token[] {
     throw new Error(`Unexpected character: ${c}`);
   }
 
-  return out;
+  return insertImplicitMul(out);
 }
 
 // Shunting-yard: token stream -> RPN.
@@ -369,6 +425,122 @@ export function parseExpr(
   const rpn = toRPN(tokens);
   validateRPN(rpn);
   return (env: Record<string, number>) => evalRPN(rpn, env);
+}
+
+// ---------------------------------------------------------------------------
+// LaTeX rendering of a student expression, for the live "reads as" preview in
+// the FRQ panel. Reuses the SAME tokenizer + shunting-yard as the checker, so
+// anything that previews also parses (and a typo that won't parse shows the
+// student a "can't read that" hint instead of a wrong-looking equation).
+// ---------------------------------------------------------------------------
+
+const PREC_ADD = 1;
+const PREC_MUL = 2;
+const PREC_NEG = 3;
+const PREC_POW = 4;
+const PREC_ATOM = 5;
+
+interface LNode {
+  tex: string;
+  prec: number;
+}
+
+const GREEK = new Set([
+  'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta',
+  'lambda', 'mu', 'nu', 'xi', 'rho', 'sigma', 'tau', 'phi', 'chi', 'psi', 'omega',
+]);
+
+// 'mu' -> \mu, 'v0' -> v_{0}, 'v_in' -> v_{in}, 'R' -> R.
+function varToLatex(name: string): string {
+  let base = name;
+  let sub = '';
+  const u = name.indexOf('_');
+  if (u >= 0) {
+    base = name.slice(0, u);
+    sub = name.slice(u + 1);
+  } else {
+    const m = /^([A-Za-z]+)(\d+)$/.exec(name);
+    if (m) {
+      base = m[1] as string;
+      sub = m[2] as string;
+    }
+  }
+  const b = GREEK.has(base.toLowerCase()) ? '\\' + base.toLowerCase() : base;
+  return sub ? `${b}_{${sub}}` : b;
+}
+
+// Wrap a child in \left(…\right) when its precedence is below the parent's.
+// `strict` wraps on equal precedence too (right operand of subtraction).
+function paren(n: LNode, need: number, strict = false): string {
+  const over = strict ? n.prec <= need : n.prec < need;
+  return over ? `\\left(${n.tex}\\right)` : n.tex;
+}
+
+function rpnToLatex(rpn: Token[]): string {
+  const st: LNode[] = [];
+  for (const t of rpn) {
+    if (t.kind === 'num') {
+      st.push({ tex: t.value === 'pi' ? '\\pi' : t.value, prec: PREC_ATOM });
+      continue;
+    }
+    if (t.kind === 'var') {
+      st.push({ tex: varToLatex(t.value), prec: PREC_ATOM });
+      continue;
+    }
+    if (t.kind === 'func') {
+      const a = st.pop() as LNode;
+      let tex: string;
+      if (t.value === 'sqrt') tex = `\\sqrt{${a.tex}}`;
+      else if (t.value === 'abs') tex = `\\left|${a.tex}\\right|`;
+      else tex = `\\${t.value}\\!\\left(${a.tex}\\right)`; // sin, cos
+      st.push({ tex, prec: PREC_ATOM });
+      continue;
+    }
+    // op
+    if (t.value === UNARY_MINUS) {
+      const a = st.pop() as LNode;
+      st.push({ tex: `-${paren(a, PREC_NEG)}`, prec: PREC_NEG });
+      continue;
+    }
+    const b = st.pop() as LNode;
+    const a = st.pop() as LNode;
+    switch (t.value) {
+      case '+':
+        st.push({ tex: `${paren(a, PREC_ADD)} + ${paren(b, PREC_ADD)}`, prec: PREC_ADD });
+        break;
+      case '-':
+        st.push({ tex: `${paren(a, PREC_ADD)} - ${paren(b, PREC_ADD, true)}`, prec: PREC_ADD });
+        break;
+      case '*':
+        st.push({ tex: `${paren(a, PREC_MUL)} \\cdot ${paren(b, PREC_MUL)}`, prec: PREC_MUL });
+        break;
+      case '/':
+        st.push({ tex: `\\frac{${a.tex}}{${b.tex}}`, prec: PREC_MUL });
+        break;
+      case '^':
+        st.push({ tex: `${paren(a, PREC_POW)}^{${b.tex}}`, prec: PREC_POW });
+        break;
+      default:
+        throw new Error(`Unknown operator: ${t.value}`);
+    }
+  }
+  if (st.length !== 1) throw new Error('Malformed expression');
+  return (st[0] as LNode).tex;
+}
+
+/**
+ * Render a student expression to a LaTeX string. Throws on any parse error
+ * (same tokenizer/validation as parseExpr) so the caller can show a hint.
+ *
+ * @param src  the expression string
+ * @param vars the list of allowed variable names (the FRQ givens)
+ */
+export function exprToLatex(src: string, vars: string[]): string {
+  const tokens = tokenize(src, vars);
+  if (tokens.length === 0) throw new Error('Empty expression');
+  const rpn = toRPN(tokens);
+  validateRPN(rpn);
+  return rpnToLatex(rpn);
 }
 
 /**

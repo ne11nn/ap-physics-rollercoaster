@@ -35,6 +35,11 @@ export const sandbox: Level = {
     'banked',
     'brake',
     'booster',
+    'var-booster',
+    'var-brake',
+    'friction-zone',
+    'precise-loop',
+    'speed-gate',
   ],
   hint:
     'No required elements — free build. A simple win: Slope (Drop ≈ 16, ' +

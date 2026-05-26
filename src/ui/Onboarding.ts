@@ -1,32 +1,43 @@
 import './v2.css';
+import { tex } from './tex';
 
 // A short, skippable first-run intro. Research on coaster games is clear:
 // tutorials that overstay are the #1 complaint, so this is four tight cards
 // teaching only the core loop, remembered via localStorage, reopenable from
 // a small "?" button so it never gets in the way again.
 
-const KEY = 'rc_onboarded_v1';
+const KEY = 'rc_onboarded_v2';
 
 interface Slide {
   title: string;
   body: string;
+  html?: string; // when set, render rich HTML (code chips + KaTeX) over plain body
 }
 const SLIDES: Slide[] = [
   {
-    title: 'Build a roller coaster, learn the physics',
-    body: 'Your cart starts on a high platform. Build a track down to the glowing goal beacon. The cart is powered only by physics — height becomes speed, speed carries it forward.',
+    title: 'Solve the physics, then make it real',
+    body: 'Every level is an AP Physics C free-response question. Work it out in the panel, set the coaster to the value you derived, then ride to confirm the cart does exactly what your math predicted.',
   },
   {
-    title: 'Add pieces from the dock',
-    body: 'Click a piece in the bottom dock to extend the track. Start with a Slope angled downhill: a cart sitting still needs a drop to get moving — flat track from rest goes nowhere.',
+    title: 'Work the question',
+    body: '', // unused — this slide renders via html
+    html:
+      '<p class="rc-onboard__lead">The Free-Response panel (top-right) reveals one part at a time. Solve each and type your answer — a live preview shows how it reads.</p>' +
+      '<p class="rc-onboard__syntax">Type algebra like a calculator: ' +
+      '<code>^</code> power · <code>sqrt( )</code> root · <code>*</code> times · ' +
+      '<code>/</code> over · <code>pi</code></p>' +
+      '<div class="rc-onboard__eg"><code>sqrt(2*g*h)</code>' +
+      '<span class="rc-onboard__egarrow">reads as</span>' +
+      tex('\\sqrt{2\\cdot g\\cdot h}') +
+      '</div>',
   },
   {
-    title: 'Shape each piece',
-    body: 'Click a placed piece, then drag its orange handle in the scene — or use the − / + steppers in the dock for precise control. Watch the goal distance shrink as you reach toward it.',
+    title: 'Set your control to your answer',
+    body: 'Most levels give you one control — a launch-tower height, a spring compression, a slope steepness — shown as a slider beside the givens. Drag it to the value you derived. (A few levels, like the first, you build the track from the bottom dock instead.)',
   },
   {
-    title: 'Test Ride & read the lab',
-    body: 'Press Test Ride to send the cart. Open the Physics Lab (left edge) to watch energy move between height, speed, and heat in real time. Clear every requirement to beat the level.',
+    title: 'Test Ride to confirm',
+    body: 'Press Test Ride. A speed sensor checks the cart against your derivation, and the Physics Lab shows energy move between height, speed, and heat live. Clear every objective to beat the level.',
   },
 ];
 
@@ -54,7 +65,7 @@ export class Onboarding {
     this.title = document.createElement('h2');
     this.title.className = 'rc-onboard__title';
 
-    this.body = document.createElement('p');
+    this.body = document.createElement('div');
     this.body.className = 'rc-onboard__body';
 
     this.dots = document.createElement('div');
@@ -115,7 +126,8 @@ export class Onboarding {
     const s = SLIDES[this.i]!;
     this.step.textContent = `Step ${this.i + 1} of ${SLIDES.length}`;
     this.title.textContent = s.title;
-    this.body.textContent = s.body;
+    if (s.html) this.body.innerHTML = s.html;
+    else this.body.textContent = s.body;
     this.nextBtn.textContent =
       this.i >= SLIDES.length - 1 ? 'Start building' : 'Next';
     Array.from(this.dots.children).forEach((d, k) =>

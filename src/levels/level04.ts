@@ -1,43 +1,106 @@
 import type { Level } from './types';
 
-// L4 — Friction Over a Curve. AP Physics C, Unit 2 (Work–Energy) + Unit 3
-// (Circular motion). In a dip the path curves: the normal force is no longer
-// |N| ≈ mg but |N| = mg + mv²κ at the bottom of the valley (the track must
-// also supply the centripetal force). Because W_fric = ∫μ|N| ds, friction
-// bites HARDER through a curved valley than along flat ground — the same μ
-// removes more energy where the cart presses into the track. Capping g at 6
-// also limits how tight the dip can be.
+// L4 — Springs / Simple Harmonic Motion (AP Physics C Unit 3). A spring of
+// constant k, compressed a distance x, launches a cart of mass m horizontally
+// onto a frictionless track. The student sets the compression x (the spring knob)
+// and must launch hard enough to crest a LOCKED apex hill a height h above the
+// launch level on the way to the goal. The FRQ derives the launch speed two
+// independent ways (energy AND SHM), the speed needed to crest the apex, and the
+// minimum compression — then the student sets x to it. The apex is a fixed piece
+// of exactly height h, so the derived x_min is the real threshold the cart must
+// beat (the sim stalls the cart on the hill if x is too small).
 //
-// Solvability: start y = 30, goal y = 4 (Δh = 26 m → 254.8 J/kg). A dip
-// (default depth 8 m, width 28 m) plus a ~140 m run at mu = 0.05 loses
-// ≈ μ·g·s ≈ 0.05·9.8·160 ≈ 78 J/kg plus a modest curved-section surcharge —
-// well inside the budget, so it wins with margin while the curved loss is
-// visible on the energy bar.
-
+// Worked physics (g, k, m, h fixed; x is the design variable):
+//   (a) energy:   1/2 k x^2 = 1/2 m v^2  => v = x*sqrt(k/m)
+//   (b) SHM:      T = 2*pi*sqrt(m/k); launch speed = SHM max speed = A*omega = x*sqrt(k/m)
+//   (c) barrier:  to just crest an apex h above launch level, v_min = sqrt(2 g h)
+//   (d) combine:  x*sqrt(k/m) = sqrt(2 g h) => x_min = sqrt(2 g h m / k)
+//   (e) numeric:  x_min for this level
+//   (f) numeric:  launch speed v at the compression actually set
+// At k=800, m=1, g=9.8, h=3: x_min = sqrt(2*9.8*3/800) ≈ 0.271 m. The spring
+// defaults to 0.2 m (below x_min), so the cart stalls on the apex until the
+// student derives x_min and raises the compression.
 export const level04: Level = {
   id: 4,
-  title: 'Friction Over a Curve',
+  title: 'The Spring Launcher',
   concept:
-    'In a curved valley the normal force grows to |N| = mg + mv²κ because the ' +
-    'track also supplies the centripetal force. Since W_fric = ∫μ|N| ds, ' +
-    'friction drains MORE energy through a dip than along equal flat ground.',
-  g: 9.8,
-  mass: 1,
-  mu: 0.05,
-  drag: 0,
-  start: { pos: [0, 30, 0], heading: [1, 0, 0], v0: 3 },
-  goal: {
-    pos: [165, 4, 0],
-    radius: 7,
-    description: 'Ride through the valley and reach the goal.',
+    'A compressed spring stores $U=\\tfrac12 k x^2$. Released into a mass it ' +
+    'launches at $v=x\\sqrt{k/m}$; attached, it is simple harmonic motion with ' +
+    '$T=2\\pi\\sqrt{m/k}$, and the launch speed is exactly the SHM maximum speed.',
+  g: 9.8, mass: 1, mu: 0, drag: 0,
+  start: { pos: [0, 4, 0], heading: [1, 0, 0], v0: 0 },
+  // Goal at launch level past the locked apex hill; reaching it means the launch
+  // cleared the crest.
+  goal: { pos: [46, 4, 0], radius: 5, description: 'Launch hard enough to crest the hill and reach the goal.' },
+  frq: {
+    scenario:
+      'A spring of force constant $k$, compressed a distance $x$, launches a cart ' +
+      'of mass $m$ horizontally onto a frictionless track. Between the launcher and ' +
+      'the goal the cart must ride over an apex a height $h$ above the launch level. ' +
+      'You set the compression $x$. Express algebraic answers in terms of $k$, $m$, ' +
+      '$g$, $h$, and $x$.',
+    givens: [
+      { sym: 'x', label: 'spring compression', unit: 'm', value: 0.2, range: [0.1, 0.8], editable: true, variable: true },
+      { sym: 'k', label: 'spring constant', unit: 'N/m', value: 800, range: [400, 1200], editable: false },
+      { sym: 'm', label: 'cart mass', unit: 'kg', value: 1, range: [0.5, 2], editable: false },
+      { sym: 'g', label: 'gravity', unit: 'm/s^2', value: 9.8, range: [9, 10], editable: false },
+      { sym: 'h', label: 'apex height above launch level', unit: 'm', value: 3, range: [2, 6], editable: false },
+    ],
+    freeVar: 'x',
+    parts: [
+      { id: 'a', kind: 'symbolic', points: 4,
+        prompt: 'Using energy conservation, derive the launch speed $v$ the cart leaves the spring with, in terms of $x$, $k$, and $m$.',
+        canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!), sampleHint: 'in terms of x, k, m',
+        solution: 'All the stored elastic PE becomes kinetic energy: $\\tfrac12 k x^2 = \\tfrac12 m v^2 \\Rightarrow v = x\\sqrt{k/m}$.' },
+      { id: 'b', kind: 'symbolic', points: 4,
+        prompt: 'Treat the cart-on-spring as SHM with $\\omega=\\sqrt{k/m}$. Find the period $T$, then argue the launch speed equals the SHM maximum speed and matches part (a).',
+        canonical: (e) => 2 * Math.PI * Math.sqrt(e.m! / e.k!), sampleHint: 'period T, in terms of m, k',
+        solution: 'For a mass on a spring $T = 2\\pi/\\omega = 2\\pi\\sqrt{m/k}$. Releasing from full compression $x$ (amplitude $A=x$), the cart leaves at equilibrium where SHM speed is maximum: $v_{\\max}=A\\omega = x\\sqrt{k/m}$ — identical to (a).' },
+      { id: 'c', kind: 'symbolic', points: 4,
+        prompt: 'On the frictionless track the cart must just crest an apex a height $h$ above the launch level. Find the minimum launch speed $v_{\\min}$.',
+        canonical: (e) => Math.sqrt(2 * e.g! * e.h!), sampleHint: 'in terms of g, h',
+        solution: 'Energy from launch to the apex: $\\tfrac12 m v_{\\min}^2 = m g h \\Rightarrow v_{\\min}=\\sqrt{2 g h}$ (it reaches the crest with zero speed).' },
+      { id: 'd', kind: 'symbolic', points: 3,
+        prompt: 'Combine (a) and (c) to find the minimum compression $x_{\\min}$ that just clears the apex, in terms of $g$, $h$, $m$, and $k$.',
+        canonical: (e) => Math.sqrt(2 * e.g! * e.h! * e.m! / e.k!), sampleHint: 'in terms of g, h, m, k',
+        solution: 'Set the speed it HAS equal to the speed it NEEDS: $x_{\\min}\\sqrt{k/m} = \\sqrt{2 g h}$, so $x_{\\min} = \\sqrt{2 g h\\, m/k}$.' },
+      { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.02,
+        prompt: 'Calculate the minimum compression $x_{\\min}$ for this level\'s values — the floor to set the spring above.',
+        canonical: (e) => Math.sqrt(2 * e.g! * e.h! * e.m! / e.k!),
+        solution: 'Plug in: $x_{\\min} = \\sqrt{2(9.8)(3)(1)/800} \\approx 0.27$ m. Set the compression above this floor.' },
+      { id: 'f', kind: 'numeric', points: 2, unit: 'm/s', tolerance: 0.4,
+        prompt: 'Set the spring compression to the $x$ shown in the panel. Calculate the launch speed $v$ it produces.',
+        canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!),
+        solution: 'From (a): $v = x\\sqrt{k/m}$. At e.g. $x=0.3$: $v = 0.3\\sqrt{800/1} \\approx 8.5$ m/s — above $v_{\\min}=\\sqrt{2gh}\\approx 7.7$ m/s, so it clears the apex.' },
+    ],
+    // Confirm the launch: the cart crosses the 'launch' gate (just after the
+    // launcher) at the speed (a) predicts.
+    confirm: { partId: 'a', measure: 'speed-at-gate', gateId: 'launch',
+      canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!), tolerance: 0.6 },
   },
-  requirements: [{ kind: 'reach-goal' }, { kind: 'max-g', value: 6 }],
-  palette: ['straight', 'slope', 'dip', 'hill', 'curve'],
+  givenDrives: { x: { pieceKind: 'spring-launcher', param: 'compression' } },
+  fixedPre: [
+    {
+      kind: 'spring-launcher',
+      params: { compression: 0.2 },
+      characterization: { kind: 'spring-launcher', k: 800, xMax: 1 },
+    },
+    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'launch', targetV: 5.66, tolerance: 0.6 } },
+  ],
+  fixedPost: [
+    // Locked apex of exactly height h above launch level — the real barrier the
+    // launch must clear.
+    { kind: 'straight', params: { length: 8 } },
+    { kind: 'hill', params: { height: 3, width: 28 } },
+    { kind: 'straight', params: { length: 10 } },
+  ],
+  requirements: [
+    { kind: 'frq-solved' },
+    { kind: 'reach-goal' },
+  ],
+  palette: [],
   hint:
-    'Build it: a big Slope (Drop ≈ 22, Run ≈ 46) to build speed, then a wide ' +
-    'Dip (Depth ≈ 6, Width ≈ 44) — keep it wide so the bottom-of-valley ' +
-    'g-force stays under 6 — then two Straights (≈ 58, ≈ 40) to the goal ' +
-    '~165 m out. Misconception to kill: friction loss is NOT just ' +
-    'μmg·distance everywhere — through the dip |N| spikes above mg, so the ' +
-    'same μ eats a bigger bite of energy exactly where the track curves.',
+    'Part (e) gives the floor: $x_{\\min}=\\sqrt{2gh\\,m/k}\\approx 0.27$ m just clears ' +
+    'the apex. Set the spring above it — too weak and the cart stalls on the hill ' +
+    'and slides back. The launch gate confirms $v=x\\sqrt{k/m}$ matches your part (a).',
 };

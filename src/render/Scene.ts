@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { Decor } from './Decor';
 
 // A believable outdoor theme park, kept deliberately lightweight (no shadow
@@ -9,6 +10,7 @@ import { Decor } from './Decor';
 export class Scene {
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
+  readonly labelRenderer: CSS2DRenderer;
   readonly canvas: HTMLCanvasElement;
   private decor: Decor;
 
@@ -20,6 +22,15 @@ export class Scene {
     this.canvas.style.position = 'absolute';
     this.canvas.style.inset = '0';
     mount.appendChild(this.canvas);
+
+    this.labelRenderer = new CSS2DRenderer();
+    this.labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
+    const lr = this.labelRenderer.domElement;
+    lr.style.position = 'absolute';
+    lr.style.top = '0';
+    lr.style.left = '0';
+    lr.style.pointerEvents = 'none';
+    mount.appendChild(lr);
 
     const skyTop = new THREE.Color(0x4f9ff0);
     const skyMid = new THREE.Color(0x9fd0ff);
@@ -95,10 +106,12 @@ export class Scene {
 
   resize(): void {
     this.renderer.setSize(innerWidth, innerHeight);
+    this.labelRenderer.setSize(innerWidth, innerHeight);
   }
 
   render(camera: THREE.Camera): void {
     this.renderer.render(this.scene, camera);
+    this.labelRenderer.render(this.scene, camera);
   }
 }
 

@@ -310,10 +310,12 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     },
   },
 
-  // Launch ramp: a short upward slope. When the cart reaches the end, the
+  // Launch ramp: a flat straight lip. When the cart reaches the end, the
   // Simulation switches to ballistic phase (analytic constant-g projectile
-  // motion) and lands or fails based on whether it hits the catch zone
-  // specified in the PhysicsCharacterization.
+  // motion) and the cart launches HORIZONTALLY at its incoming speed, then
+  // falls into the catch zone specified in the PhysicsCharacterization.
+  // The flat emit (not a slope) is intentional: the level teaches horizontal
+  // projectile launch — v_x = v0, v_y = 0 at launch.
   'launch-ramp': {
     kind: 'launch-ramp',
     label: 'Launch Ramp',
@@ -321,7 +323,7 @@ export const PIECES: Record<PieceKind, PieceDef> = {
       { key: 'length', label: 'Length (m)', min: 4, max: 20, step: 1, default: 8 },
       { key: 'grade', label: 'Ramp angle (°)', min: 5, max: 60, step: 1, default: 30 },
     ],
-    emit: (f, p) => PIECES.slope.emit(f, p),
+    emit: (f, p) => sampleStraight(f, g(p, 'length', 8)),
   },
 
   // Speed gate: a zero-length checkpoint on the track. Simulation records the

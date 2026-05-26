@@ -1,5 +1,6 @@
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
+import { tex } from './tex';
 
 // Calculus-visibility panel (spec "Calculus Visibility — Non-Negotiable"):
 // makes ∫F·ds, the f·v = dE_thermal/dt identity, and dv/dt = d²s/dt²
@@ -23,6 +24,7 @@ export interface CalcVizData {
 export class CalcViz {
   readonly el: HTMLDivElement;
   private plot: uPlot;
+  private ro?: ResizeObserver;
   private s: number[] = [];
   private f: number[] = [];
   private work = 0; // running ∫F·ds (J) by trapezoid rule
@@ -41,12 +43,12 @@ export class CalcViz {
     this.el.className = 'calcviz';
     this.el.innerHTML = `
       <div class="calcviz-title">CALCULUS VISIBILITY</div>
+      <div class="calcviz-caption"></div>
       <div class="calcviz-plot"></div>
       <div class="calcviz-row">
-        <b>∫F·ds</b><span class="calcviz-work">0.0 J</span>
-        <span class="calcviz-note">work integral = shaded area</span>
+        <span class="calcviz-eq"></span><span class="calcviz-work">0.0 J</span>
       </div>
-      <div class="calcviz-title">IDENTITY: f·v = dE_thermal/dt</div>
+      <div class="calcviz-title"></div>
       <div class="calcviz-row">
         <b>f·v</b><span class="calcviz-fv">0.00 W</span>
       </div>
@@ -57,16 +59,16 @@ export class CalcViz {
         <b>Δ</b><span class="calcviz-diff">0.00 W</span>
         <span class="calcviz-identity">—</span>
       </div>
-      <div class="calcviz-title">ACCELERATION ALONG TRACK</div>
+      <div class="calcviz-title"></div>
       <div class="calcviz-row">
-        <b>dv/dt = d²s/dt²</b><span class="calcviz-accel">0.00 m/s²</span>
+        <span class="calcviz-accel">0.00 m/s²</span>
       </div>`;
 
     const host = this.el.querySelector('.calcviz-plot') as HTMLDivElement;
+    const measured = Math.max(220, Math.floor(host.getBoundingClientRect().width) || 300);
     const opts: uPlot.Options = {
-      width: 360,
-      height: 170,
-      title: 'F vs s  (∫F·ds = shaded area)',
+      width: measured,
+      height: 150,
       cursor: { show: false },
       legend: { show: false },
       scales: { x: { time: false } },
@@ -87,6 +89,21 @@ export class CalcViz {
       ],
     };
     this.plot = new uPlot(opts, [[], []], host);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(() => {
+        const w = Math.max(220, Math.floor(host.getBoundingClientRect().width));
+        this.plot.setSize({ width: w, height: 150 });
+      });
+      this.ro.observe(host);
+    }
+
+    // Set LaTeX captions after the plot is constructed so the elements exist.
+    (this.el.querySelector('.calcviz-caption') as HTMLElement).innerHTML =
+      tex('W=\\int F\\,ds \\;=\\; \\text{shaded area}');
+    (this.el.querySelector('.calcviz-eq') as HTMLElement).innerHTML = tex('\\int F\\,ds');
+    const titles = this.el.querySelectorAll('.calcviz-title');
+    if (titles[1]) titles[1].innerHTML = 'Identity: ' + tex('f\\cdot v=\\tfrac{dE_{th}}{dt}');
+    if (titles[2]) titles[2].innerHTML = tex('\\tfrac{dv}{dt}=\\tfrac{d^2s}{dt^2}');
 
     this.workEl = this.el.querySelector('.calcviz-work') as HTMLSpanElement;
     this.fvEl = this.el.querySelector('.calcviz-fv') as HTMLSpanElement;

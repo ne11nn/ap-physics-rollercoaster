@@ -121,4 +121,20 @@ export class CarMesh {
     this.object.position.copy(pos).addScaledVector(U, 0.05);
     this.object.quaternion.setFromRotationMatrix(this.m);
   }
+
+  // Place the cart at an arbitrary world point, nosed along its velocity `dir`.
+  // Used for the ballistic launch arc, where the cart is no longer track-bound,
+  // so it pitches up over the apex and noses down toward the landing.
+  placeAtPoint(pos: Vec3, dir: Vec3): void {
+    const T = new THREE.Vector3(dir[0], dir[1], dir[2]);
+    if (T.lengthSq() < 1e-9) T.set(1, 0, 0);
+    T.normalize();
+    const U = new THREE.Vector3(0, 1, 0).addScaledVector(T, -T.y);
+    if (U.lengthSq() < 1e-9) U.set(0, 0, 1);
+    U.normalize();
+    const R = new THREE.Vector3().crossVectors(T, U).normalize();
+    this.m.makeBasis(T, U, R);
+    this.object.position.set(pos[0], pos[1], pos[2]);
+    this.object.quaternion.setFromRotationMatrix(this.m);
+  }
 }

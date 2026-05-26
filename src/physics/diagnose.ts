@@ -11,6 +11,7 @@ import type { FailureKind } from './types';
 //   vNeed2   v^2 required for contact here        [loop-top-detach]
 //   dh       extra release height needed (m)      [loop-top-detach]
 //   gForce   rider g-force                        [excessive-g-force]
+//   dist     miss distance past the catch pad (m) [landed-outside-catch]
 export function diagnose(kind: FailureKind, d: Record<string, number>): string {
   const f = (x: number | undefined) => (x ?? 0).toFixed(2);
   switch (kind) {

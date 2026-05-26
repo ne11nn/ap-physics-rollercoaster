@@ -1,4 +1,4 @@
-import type { CarState, SimConfig } from './types';
+import type { CarState, SimConfig, TrackFrame } from './types';
 import type { Track3D } from './Track3D';
 import {
   gravityTangential,
@@ -19,15 +19,27 @@ import {
 const aConservative = (track: Track3D, s: number, cfg: SimConfig): number =>
   gravityTangential(track.frameAt(s), cfg.g);
 
+// Replace the Frenet-frame curvature with the loop's design value. A loop is a
+// circle of constant curvature 1/radius, but the Catmull-Rom track spline only
+// APPROXIMATES it: it overshoots ~1.4x at the bottom seam (phantom high g and
+// friction) AND undershoots toward ~0 at points near the apex (phantom early
+// loop-top detach). Substituting the exact design curvature inside the loop
+// makes the normal force, g-force, friction and the detach test match the
+// analytic loop the physics gates validate. Outside loops (cap = null) the frame
+// is returned unchanged.
+const capFrame = (f: TrackFrame, cap: number | null): TrackFrame =>
+  cap !== null ? { ...f, kappa: cap } : f;
+
 const aDissipative = (
   track: Track3D,
   s: number,
   vel: number,
   cfg: SimConfig,
   mu: number,
+  cap: number | null,
 ): number => {
   if (vel === 0) return 0;
-  const f = track.frameAt(s);
+  const f = capFrame(track.frameAt(s), cap);
   const mag = frictionAccelMag(f, vel, cfg, mu) + dragAccelMag(vel, cfg);
   return -Math.sign(vel) * mag;
 };
@@ -48,19 +60,21 @@ export function velocityVerletStep(
   cfg: SimConfig,
   appliedForce?: (s: number) => number,
   muOverride?: (s: number) => number | null,
+  kappaCap?: (s: number) => number | null,
 ): CarState {
   const aApp = (s: number): number =>
     appliedForce ? appliedForce(s) / cfg.mass : 0;
   const muAt = (s: number): number => muOverride?.(s) ?? cfg.mu;
+  const capAt = (s: number): number | null => kappaCap?.(s) ?? null;
   const aC0 = aConservative(track, st.s, cfg);
-  const aD0 = aDissipative(track, st.s, st.v, cfg, muAt(st.s));
+  const aD0 = aDissipative(track, st.s, st.v, cfg, muAt(st.s), capAt(st.s));
   const a0 = aC0 + aD0 + aApp(st.s);
 
   const sNew = st.s + st.v * dt + 0.5 * a0 * dt * dt;
   const vHalf = st.v + 0.5 * a0 * dt;
 
   const aC1 = aConservative(track, sNew, cfg);
-  const aD1 = aDissipative(track, sNew, vHalf, cfg, muAt(sNew));
+  const aD1 = aDissipative(track, sNew, vHalf, cfg, muAt(sNew), capAt(sNew));
   const a1 = aC1 + aD1 + aApp(sNew);
 
   const vNew = st.v + 0.5 * (a0 + a1) * dt;
@@ -68,7 +82,7 @@ export function velocityVerletStep(
   // Thermal energy = ∫|f| ds accumulated over the actual path step (path
   // integral, never μ m g Δx_horizontal). Evaluate the resistive force at the
   // start-of-step state; |ds| = |sNew - s|.
-  const f0 = track.frameAt(st.s);
+  const f0 = capFrame(track.frameAt(st.s), capAt(st.s));
   const ds = Math.abs(sNew - st.s);
   const muStart = muAt(st.s);
   const fricForce =

@@ -1,6 +1,8 @@
 import type { Vec3 } from '../physics/vec3';
 import type { PieceKind } from '../builder/pieces';
 import type { TrackBuilder, CompiledTrack } from '../builder/TrackBuilder';
+import type { PhysicsCharacterization } from '../builder/characterizations';
+import type { FRQ } from './frq';
 
 // v2: levels are BUILD-CHALLENGES. The student appends prefab pieces to get a
 // cart from the fixed start to the goal while satisfying required elements and
@@ -35,7 +37,19 @@ export type Requirement =
   | { kind: 'final-ke'; target: number; tolerance: number }
   | { kind: 'speed-at-gate'; gateId: string; target: number; tolerance: number }
   | { kind: 'clear-gap'; catchZoneId: string }
-  | { kind: 'energy-lost'; target: number; tolerance: number };
+  | { kind: 'energy-lost'; target: number; tolerance: number }
+  | { kind: 'frq-solved' }; // every FRQ part answered correctly
+
+// A pre-placed, locked piece a level ships with. The student cannot move or
+// delete it; it carries the physics characterization they must read and use.
+// `playerEditable` lists param keys the student MAY drag (e.g. a spring's
+// compression). Omitted ⇒ fully locked.
+export interface FixedPiece {
+  kind: PieceKind;
+  params?: Record<string, number>;
+  characterization?: PhysicsCharacterization;
+  playerEditable?: string[];
+}
 
 export interface Level {
   id: number;
@@ -49,8 +63,31 @@ export interface Level {
   goal: { pos: Vec3; radius: number; description: string };
   requirements: Requirement[];
   palette: PieceKind[]; // pieces available this level
+  // Pre-placed locked pieces. fixedPre sit right after the start (e.g. a
+  // spring launcher); fixedPost sit right before the goal (e.g. a friction
+  // zone the student must hit at a computed speed). The player builds the
+  // connecting track in between.
+  fixedPre?: FixedPiece[];
+  fixedPost?: FixedPiece[];
   gate?: LevelGate;
   hint: string;
+  frq?: FRQ; // the parametric AP question this level is built around
+  // Explore-mode cascade: which given symbol drives which locked-piece param.
+  // When the student moves a given's slider, the matching locked piece's param
+  // updates and the track recompiles so the geometry reacts to the variable.
+  givenDrives?: Record<string, { pieceKind: PieceKind; param: string }>;
+  // Launch-tower levels (release-height curriculum): the FRQ's free variable is
+  // the release height `h`, which the student sets by dragging the start tower.
+  // `h` drives BOTH the start-frame Y and a locked descent slope's `drop`, so the
+  // loop/patch stay at base level and `h` is the exact release-above-base. The
+  // app handles the `h` given as a special cascade case (like the drag `b`).
+  // `descentParam` true ⇒ also set the locked `slope` piece's `drop` to `h`.
+  towerHeight?: { descentParam?: boolean };
+  // Slope-steepness levels (terminal velocity): the free variable is the slope
+  // steepness `s = sin θ`. The app derives the locked descent's drop from `s` over
+  // a fixed `run` (drop = run·s/√(1−s²)) and raises the start to match, so the
+  // descent always ends at base level and steeper ⇒ a taller, faster descent.
+  steepnessKnob?: { run: number };
 }
 
 // Result of one test ride, produced by the app and fed to requirement eval.
@@ -65,6 +102,8 @@ export interface RunResult {
   gateSpeeds: Record<string, number>; // gateId -> measured v at gate (m/s)
   landedAt?: [number, number, number]; // world coords when ballistic phase ends
   energyLost: number; // total non-conservative energy loss over the run (J)
+  maxSpeed: number; // peak speed reached during the run (m/s)
+  airtime: number; // seconds at near-weightlessness (g < 0.25) over the run
 }
 
 export interface RequirementStatus {
@@ -109,6 +148,7 @@ export function evaluateRequirements(
   builder: TrackBuilder,
   compiled: CompiledTrack,
   run: RunResult,
+  extras: { frqSolved?: boolean } = {},
 ): RequirementStatus[] {
   return level.requirements.map((req): RequirementStatus => {
     let met = false;
@@ -177,6 +217,10 @@ export function evaluateRequirements(
         measured = run.energyLost;
         delta = measured - req.target;
         met = Math.abs(delta) <= req.tolerance;
+        break;
+      case 'frq-solved':
+        label = 'Solve every part of the question';
+        met = extras.frqSolved === true;
         break;
     }
     return { req, label, met, measured, delta };

@@ -43,6 +43,12 @@ export interface SimOptions {
   // Optional speed gates. Each gate's speed is sampled the first time the
   // cart crosses gate.s and stored in Simulation.gateSpeeds[gateId].
   gates?: { s: number; gateId: string }[];
+  // Optional per-arc-length curvature ceiling. Inside a loop the design
+  // curvature is the constant 1/radius; the Catmull-Rom spline overshoots it at
+  // the bottom seam, so clamping to this cap makes the loop's normal force,
+  // g-force and friction match the circle it approximates. Returns null where
+  // no cap applies (outside loops), leaving the spline curvature untouched.
+  kappaCap?: (s: number) => number | null;
 }
 
 export class Simulation {
@@ -76,9 +82,18 @@ export class Simulation {
   // N_track < 0 would require the track to pull -> contact lost.
   private signedNormal(st: CarState): number {
     const f = this.track.frameAt(st.s);
-    const centripetal = this.cfg.mass * st.v * st.v * f.kappa;
+    const kappa = this.cappedKappa(st.s, f.kappa);
+    const centripetal = this.cfg.mass * st.v * st.v * kappa;
     const gComp = this.cfg.mass * this.cfg.g * f.N[1];
     return centripetal + gComp;
+  }
+
+  // Substitute the loop's design curvature where one applies (see
+  // SimOptions.kappaCap) — both the bottom-seam overshoot and the near-apex
+  // undershoot are replaced by the true 1/radius of the circle the loop draws.
+  private cappedKappa(s: number, kappa: number): number {
+    const cap = this.opts.kappaCap?.(s) ?? null;
+    return cap !== null ? cap : kappa;
   }
 
   step(dt: number): StepResult {
@@ -90,8 +105,13 @@ export class Simulation {
       this.cfg,
       this.opts.appliedForce,
       this.opts.muOverride,
+      this.opts.kappaCap,
     );
-    const f = this.track.frameAt(next.s);
+    const fRaw = this.track.frameAt(next.s);
+    const f =
+      this.cappedKappa(next.s, fRaw.kappa) !== fRaw.kappa
+        ? { ...fRaw, kappa: this.cappedKappa(next.s, fRaw.kappa) }
+        : fRaw;
     const Nmag = normalForceMag(f, next.v, this.cfg);
     const gForce = Nmag / (this.cfg.mass * this.cfg.g);
 
@@ -106,6 +126,15 @@ export class Simulation {
           const denom = next.s - prev.s;
           const t = denom > 0 ? (gate.s - prev.s) / denom : 0;
           this.gateSpeeds[gate.gateId] = prev.v + t * (next.v - prev.v);
+          this.firedGates.add(gate.gateId);
+        } else if (gate.s <= prev.s && next.s >= prev.s) {
+          // Gate at (or behind) the cart's starting station — e.g. a launch gate
+          // immediately after a zero-length spring-launcher, which compiles to
+          // s=0 where the car already starts. The crossing test above can never
+          // fire it (prev.s is never < 0), yet the gate is meant to capture the
+          // launch speed. Record the current speed on the first step the cart is
+          // moving forward past it.
+          this.gateSpeeds[gate.gateId] = prev.v;
           this.firedGates.add(gate.gateId);
         }
       }

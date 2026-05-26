@@ -3,19 +3,19 @@ import { Track3D } from './physics/Track3D';
 import { Simulation } from './physics/Simulation';
 import { budget } from './physics/energy';
 import { diagnose } from './physics/diagnose';
-import { frictionAccelMag, dragAccelMag } from './physics/forces';
-import type { FailureKind } from './physics/types';
+import type { FailureKind, StepResult } from './physics/types';
 import { unit } from './physics/vec3';
 import { Scene } from './render/Scene';
 import { TrackMesh } from './render/TrackMesh';
 import { Supports } from './render/Supports';
 import { CarMesh } from './render/CarMesh';
 import { Cameras, CAM_MODES, type CamMode } from './render/Cameras';
+import { PrimitiveDecor } from './render/Primitives';
+import { PrimitiveLabels } from './render/Labels';
 import { TrackBuilder } from './builder/TrackBuilder';
 import { PIECES } from './builder/pieces';
 import type { Frame } from './builder/frame';
 import { Objective } from './ui/Objective';
-import { PieceProps } from './ui/PieceProps';
 import { PhysicsDrawer } from './ui/PhysicsDrawer';
 import { Dock } from './ui/Dock';
 import { SceneEditor } from './ui/SceneEditor';
@@ -23,8 +23,16 @@ import { SymbolicGate } from './ui/SymbolicGate';
 import { PredictGate } from './ui/PredictGate';
 import { RideSummary, type RideStats, type RideOutcome } from './ui/RideSummary';
 import { Onboarding } from './ui/Onboarding';
+import { Shortcuts } from './ui/Shortcuts';
 import { evaluateRequirements, type Level, type RunResult } from './levels/types';
 import { LEVELS, getLevel } from './levels/registry';
+import { BUILD_TARGETS } from './levels/buildTargets';
+import { FRQPanel } from './ui/FRQPanel';
+import { evaluateConfirm } from './levels/frq';
+import { AudioManager } from './audio/AudioManager';
+import { MuteButton } from './ui/MuteButton';
+import { SelectionDims } from './render/SelectionDims';
+import { CartExplosion } from './render/CartExplosion';
 
 const PHYS_DT = 1 / 600;
 const MAX_FRAME = 0.05;
@@ -60,6 +68,15 @@ export class Game {
   private peakHeight = 0;
   private airtime = 0;
   private rideTime = 0;
+  // Ballistic launch flight: after the cart leaves a launch ramp the sim hands
+  // back the whole projectile arc at once; these animate the cart along it (with
+  // a held side-on camera) before the run resolves, so the player SEES it fly.
+  private flying = false;
+  private flightSamples: [number, number, number][] = [];
+  private flightT = 0;
+  private flightDur = 0;
+  private flightHold = 0;
+  private flightFailure: FailureKind | null = null;
   // Gates
   private symbolicGate: SymbolicGate | null = null;
   private predictGate: PredictGate | null = null;
@@ -69,13 +86,29 @@ export class Game {
   private checkpointKE: number | null = null;
   // UI
   private objective: Objective;
-  private pieceProps: PieceProps;
+  private frqPanel: FRQPanel;
+  private frqSolved = false;
   private drawer: PhysicsDrawer;
+  private levelChip!: HTMLElement;
+  private levelSelect!: HTMLSelectElement;
+  private levelLv!: HTMLElement;
   private dock!: Dock;
   private sceneEditor!: SceneEditor;
   private summary!: RideSummary;
   private onboarding!: Onboarding;
+  private shortcuts!: Shortcuts;
   private recompilePending = false;
+  private decor = new PrimitiveDecor();
+  private labels = new PrimitiveLabels();
+  private dims = new SelectionDims();
+  private explosion = new CartExplosion();
+  private audio = new AudioManager();
+  private muteBtn!: MuteButton;
+  // Latest physics step (drives live telemetry), rail-clack pacing cursor, and a
+  // guard so a ballistic miss isn't double-exploded (touchdown + run-resolve).
+  private lastStep: StepResult | null = null;
+  private clackS = 0;
+  private explodedThisRun = false;
 
   constructor(mount: HTMLElement) {
     this.scene = new Scene(mount);
@@ -104,60 +137,44 @@ export class Game {
     this.scene.scene.add(this.car.object);
     this.scene.scene.add(this.ghostCar.object);
 
-    this.objective = new Objective({
-      levels: LEVELS.map((l) => ({ id: l.id, title: l.title })),
-      onSelectLevel: (id) => this.load(getLevel(id)),
-    });
-    this.pieceProps = new PieceProps({
-      onSetParam: (i, key, val) => {
-        this.builder.setParam(i, key, val);
-        this.scheduleParamRecompile();
+    this.objective = new Objective();
+    this.levelChip = this.makeLevelChip();
+    this.frqPanel = new FRQPanel({
+      onSolvedChange: (solved) => {
+        this.frqSolved = solved;
+        if (this.finished) this.evaluateAndReport(this.lastRun(), false);
+        else this.refreshObjectiveChips();
       },
-      onSelect: (i) => {
-        this.selected = i;
-        this.afterSelectionChange();
-      },
-      onDelete: (i) => {
-        this.builder.removeAt(i);
-        this.selected = -1;
-        this.recompile(true);
-      },
+      onGivenChange: (sym, value) => this.applyGivenChange(sym, value),
+      onCheck: (correct) => correct ? this.audio.frqCorrect() : this.audio.frqIncorrect(),
+      onUiClick: () => this.audio.uiClick(),
     });
     this.drawer = new PhysicsDrawer();
 
     this.dock = new Dock({
       onPick: (k) => {
-        this.builder.add(k);
-        this.selected = this.builder.list().length - 1;
+        this.audio.placePiece();
+        const at = this.builder.add(k);
+        this.selected = at;
         this.recompile(true);
         this.summary.hide();
       },
       onUndo: () => {
+        this.audio.undo();
         this.builder.removeLast();
         this.selected = -1;
         this.recompile(true);
       },
-      onStep: (key, dir) => {
-        const piece = this.builder.list()[this.selected];
-        if (!piece) return;
-        const meta = PIECES[piece.kind].params.find((p) => p.key === key);
-        if (!meta) return;
-        const cur = piece.params[key] ?? meta.default;
-        const next = Math.max(
-          meta.min,
-          Math.min(meta.max, cur + dir * meta.step),
-        );
-        this.builder.setParam(this.selected, key, next);
-        this.recompile(true);
-      },
       onTestRide: () => {
+        this.audio.uiClick();
         if (this.mode === 'RIDE') {
           this.finished = true;
           this.endRide(false, null);
         } else this.testRide();
       },
-      onCamMode: (m) => this.setCamMode(m),
+      onCamMode: (m) => { this.audio.uiClick(); this.setCamMode(m); },
       onRecenter: () => {
+        this.audio.uiClick();
         this.setCamMode('orbit');
         if (this.track) this.cameras.frame(this.track);
       },
@@ -180,18 +197,24 @@ export class Game {
       },
     );
     this.scene.scene.add(this.sceneEditor.handle);
+    this.scene.scene.add(this.decor.group);
+    this.scene.scene.add(this.labels.group);
+    this.scene.scene.add(this.dims.group);
+    this.scene.scene.add(this.explosion.group);
     this.installTrackPicker();
 
     this.summary = new RideSummary({
       onNext: () => {
+        this.audio.uiClick();
         const idx = LEVELS.findIndex((l) => l.id === this.level.id);
         const nxt = LEVELS[idx + 1];
         if (nxt) this.load(nxt);
       },
       onRetry: () => {
+        this.audio.uiClick();
         if (this.mode !== 'RIDE') this.testRide();
       },
-      onDismiss: () => {},
+      onDismiss: () => { this.audio.uiClick(); },
       hasNext: () => {
         const idx = LEVELS.findIndex((l) => l.id === this.level.id);
         return idx >= 0 && idx < LEVELS.length - 1;
@@ -199,62 +222,86 @@ export class Game {
     });
     this.onboarding = new Onboarding();
 
-    const rightZone = document.createElement('aside');
-    rightZone.className = 'rc-root rc-zone rc-zone--right';
-    rightZone.setAttribute('aria-label', 'Objective and tutorial');
-    rightZone.append(this.objective.el, this.pieceProps.el);
+    this.shortcuts = new Shortcuts({
+      addPaletteIndex: (i) => {
+        const k = this.level.palette[i];
+        if (!k) return;
+        this.audio.placePiece();
+        const at = this.builder.add(k);
+        this.selected = at;
+        this.recompile(true);
+        this.afterSelectionChange();
+        this.summary.hide();
+      },
+      deleteSelected: () => {
+        if (this.selected < 0 || this.builder.isLocked(this.selected)) return;
+        this.audio.deletePiece();
+        this.builder.removeAt(this.selected);
+        this.selected = -1;
+        this.recompile(true);
+        this.afterSelectionChange();
+      },
+      nudge: (axis, dir) => { this.audio.nudgeTick(); this.nudgeSelected(axis, dir); },
+      undo: () => {
+        this.audio.undo();
+        this.builder.removeLast();
+        this.selected = -1;
+        this.recompile(true);
+        this.afterSelectionChange();
+      },
+      deselect: () => { this.selected = -1; this.afterSelectionChange(); },
+      testRide: () => {
+        this.audio.uiClick();
+        if (this.mode === 'RIDE') { this.finished = true; this.endRide(false, null); }
+        else this.testRide();
+      },
+      recenter: () => {
+        this.audio.uiClick();
+        this.setCamMode('orbit');
+        if (this.track) this.cameras.frame(this.track);
+      },
+      cycleCamera: () => {
+        this.audio.uiClick();
+        const i = CAM_MODES.indexOf(this.cameras.mode);
+        this.setCamMode(CAM_MODES[(i + 1) % CAM_MODES.length]!);
+      },
+    });
+
+    // Corner-docked HUD: Objectives top-left, Free-Response top-right, Physics
+    // Lab bottom-left, build dock bottom-centre, level chip top-centre. Each
+    // panel positions itself via its own .rc-* class. The FRQ panel starts
+    // hidden and is shown per-level in load() only when the level ships an FRQ.
+    this.frqPanel.el.hidden = true;
+
+    this.muteBtn = new MuteButton(this.audio);
 
     const hud = document.createElement('div');
     hud.className = 'hud';
     hud.append(
+      this.levelChip,
+      this.objective.el,
+      this.frqPanel.el,
       this.drawer.el,
-      rightZone,
       this.dock.el,
       this.sceneEditor.label,
       this.summary.el,
       this.onboarding.helpBtn,
       this.onboarding.el,
+      this.shortcuts.chip,
+      this.muteBtn.el,
     );
     mount.append(hud);
 
-    // Layout preview switcher — lets Brian try 4 distinct "room for the
-    // coaster" directions live without separate gallery pages. Removed once
-    // a direction is picked and hardened in.
-    const layouts: { id: string; label: string }[] = [
-      { id: 'original', label: 'Original' },
-      { id: 'cinema', label: 'Cinema' },
-      { id: 'edge', label: 'Edge tab' },
-      { id: 'ribbon', label: 'Ribbon' },
-      { id: 'compact', label: 'Compact' },
-    ];
-    let saved = 'original';
-    try {
-      const v = localStorage.getItem('rc-layout-preview');
-      if (v && layouts.some((l) => l.id === v)) saved = v;
-    } catch {}
-    hud.setAttribute('data-layout', saved);
-    const sw = document.createElement('div');
-    sw.className = 'rc-root rc-layout-sw';
-    sw.setAttribute('aria-label', 'Layout preview');
-    for (const l of layouts) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'rc-layout-sw__btn';
-      b.textContent = l.label;
-      b.dataset.id = l.id;
-      b.dataset.active = saved === l.id ? 'true' : 'false';
-      b.addEventListener('click', () => {
-        hud.setAttribute('data-layout', l.id);
-        try {
-          localStorage.setItem('rc-layout-preview', l.id);
-        } catch {}
-        sw.querySelectorAll<HTMLButtonElement>('button').forEach((x) => {
-          x.dataset.active = x.dataset.id === l.id ? 'true' : 'false';
-        });
-      });
-      sw.append(b);
-    }
-    hud.append(sw);
+    // Lazy-init AudioContext on first user gesture (browser policy).
+    const initAudio = (): void => {
+      this.audio.init();
+      window.removeEventListener('click', initAudio, true);
+      window.removeEventListener('keydown', initAudio, true);
+    };
+    window.addEventListener('click', initAudio, true);
+    window.addEventListener('keydown', initAudio, true);
+    // Debug-only: expose AudioManager on window for smoke tests.
+    (window as unknown as Record<string, unknown>)['__audioMgr'] = this.audio;
 
     requestAnimationFrame((t) => {
       this.last = t;
@@ -324,6 +371,43 @@ export class Game {
     return g;
   }
 
+  // Place the start deck under the release point at height `y` (the tower top on
+  // tower levels). Columns/legs are drawn automatically by Supports along the
+  // descent, so the deck just needs to sit on top.
+  private positionStartPad(y: number): void {
+    this.startPad.position.set(
+      this.level.start.pos[0],
+      y - 0.3,
+      this.level.start.pos[2],
+    );
+  }
+
+  // Top-centre level chip: a coral LV badge + a level dropdown. Replaces the
+  // old in-panel selector so the Objectives card stays clean.
+  private makeLevelChip(): HTMLElement {
+    const chip = document.createElement('div');
+    chip.className = 'rc-root rc-levelchip';
+    chip.setAttribute('aria-label', 'Level');
+    this.levelLv = document.createElement('span');
+    this.levelLv.className = 'rc-levelchip__lv';
+    this.levelLv.textContent = 'LV 1';
+    this.levelSelect = document.createElement('select');
+    this.levelSelect.className = 'rc-levelchip__select';
+    this.levelSelect.setAttribute('aria-label', 'Select level');
+    for (const lv of LEVELS) {
+      const o = document.createElement('option');
+      o.value = String(lv.id);
+      o.textContent = lv.title;
+      this.levelSelect.append(o);
+    }
+    this.levelSelect.addEventListener('change', () => {
+      this.audio.uiClick();
+      this.load(getLevel(Number(this.levelSelect.value)));
+    });
+    chip.append(this.levelLv, this.levelSelect);
+    return chip;
+  }
+
   // --- Camera modes -------------------------------------------------------
   private setCamMode(m: CamMode): void {
     this.cameras.setMode(m);
@@ -351,11 +435,35 @@ export class Game {
 
   load(level: Level): void {
     this.level = level;
-    this.builder = new TrackBuilder(this.startFrame());
+    this.builder = new TrackBuilder(this.startFrame(), {
+      fixedPre: level.fixedPre,
+      fixedPost: level.fixedPost,
+    });
+    // Launch-tower levels: seed the start height + locked descent from the `h`
+    // given's default so the geometry matches the knob on first paint.
+    if (level.towerHeight && level.frq) {
+      const hG = level.frq.givens.find((g) => g.sym === 'h');
+      if (hG) {
+        this.builder.setStartHeight(hG.value);
+        if (level.towerHeight.descentParam) {
+          this.builder.setLockedParam('slope', 'drop', hG.value);
+        }
+      }
+    }
+    // Slope-steepness levels: seed the descent drop + start height from `s`.
+    if (level.steepnessKnob && level.frq) {
+      const sG = level.frq.givens.find((g) => g.sym === 's');
+      if (sG) {
+        const run = level.steepnessKnob.run;
+        const drop = (run * sG.value) / Math.sqrt(Math.max(1e-3, 1 - sG.value * sG.value));
+        this.builder.setStartHeight(drop);
+        this.builder.setLockedParam('slope', 'drop', drop);
+      }
+    }
     this.selected = -1;
     this.mode = 'BUILD';
     this.finished = false;
-    this.summary.hide();
+    this.summary.reset();
     this.goalMesh.position.set(
       level.goal.pos[0],
       level.goal.pos[1] + 0.22,
@@ -363,24 +471,37 @@ export class Game {
     );
     this.goalMesh.scale.set(level.goal.radius, 1, level.goal.radius);
     this.goalBeacon.position.set(level.goal.pos[0], level.goal.pos[1], level.goal.pos[2]);
-    this.startPad.position.set(
-      level.start.pos[0],
-      level.start.pos[1] - 0.3,
-      level.start.pos[2],
-    );
+    // Position the start deck at the actual release height (the seeded tower
+    // height on tower levels, else the level's fixed start Y).
+    this.positionStartPad(this.builder.startHeight());
 
-    // Build mode starts with the scene clear — the lab opens on a ride, or
-    // when the player taps the left edge tab (the status line points to it
-    // for gated levels). Keeps the build/edit area unoccluded.
-    this.drawer.setOpen(false);
+    // The compact lab is a small bottom-left corner card now (not the old wide
+    // left drawer), so it stays expanded — the stat grid + energy bars read at
+    // a glance and fill live during a ride. The player can collapse it via the
+    // header chevron if they want the corner clear.
+    this.drawer.setOpen(true);
     this.objective.setLevel(level);
-    this.objective.setProgress(
-      LEVELS.findIndex((l) => l.id === level.id) + 1,
-      LEVELS.length,
-    );
+    if (level.frq) {
+      this.frqPanel.el.hidden = false;
+      this.frqPanel.setFRQ(level.frq, level.hint);
+      this.frqPanel.setBuildTarget(BUILD_TARGETS[level.id] ?? null);
+      this.frqSolved = false;
+    } else {
+      this.frqPanel.el.hidden = true;
+      this.frqPanel.setBuildTarget(null);
+      this.frqSolved = true; // sandbox / non-FRQ levels are not gated on solving
+    }
+    const idx = LEVELS.findIndex((l) => l.id === level.id);
+    this.levelLv.textContent = `LV ${idx + 1}`;
+    this.levelSelect.value = String(level.id);
+    this.drawer.setMode('build');
+    this.dims.hide();
+    this.explosion.clear();
+    this.car.object.visible = true;
     this.dock.setKinds(this.level.palette);
     this.setupGate();
     this.recompile(true);
+    this.refreshObjectiveChips();
     this.afterSelectionChange();
     this.setCamMode('orbit');
     // Frame the WHOLE picture: start pad + track + goal beacon.
@@ -414,7 +535,7 @@ export class Game {
       this.symbolicRequired = true;
       this.symbolicGate = new SymbolicGate(g, () => {
         this.symbolicPassed = true;
-        if (this.finished) this.evaluateAndReport(this.lastRun());
+        if (this.finished) this.evaluateAndReport(this.lastRun(), false);
       });
       this.drawer.mountGate(this.symbolicGate.el);
     } else {
@@ -448,11 +569,106 @@ export class Game {
     this.scene.scene.add(this.trackMesh.outlineGroup);
     this.scene.scene.add(this.supports.group);
     this.placeCars(0, 0);
-    this.syncSelection();
-    if (structural) {
-      this.pieceProps.render(this.builder.list(), this.selected);
-      this.dock.setSelected(this.builder.list()[this.selected] ?? null);
+    if (this.track) {
+      this.decor.rebuild(this.track, this.compiled, this.builder.list());
+      this.labels.rebuild(this.track, this.compiled, this.builder.list());
     }
+    this.updateBuildReadouts();
+    this.syncSelection();
+  }
+
+  // Refresh every build-phase quantitative readout: straight-line distance from
+  // the end of the built track to the target, total track length, the launch
+  // lip's height (H) and horizontal gap to the pad (D) on launch levels, and the
+  // selected piece's horizontal/vertical displacement (shown both in the Physics
+  // Lab and as a floating CAD dimension card on the piece). Called on every
+  // recompile and selection change so the numbers the player needs are always on
+  // screen — not hidden behind solving the FRQ. The FRQ panel's own post-solve
+  // lip readout is kept in sync too.
+  private updateBuildReadouts(): void {
+    if (!this.compiled || !this.level) return;
+    const goal = this.level.goal.pos;
+    const endPos = this.endFramePos();
+    const distToGoal = Math.hypot(
+      endPos[0] - goal[0],
+      endPos[1] - goal[1],
+      endPos[2] - goal[2],
+    );
+    const trackLength = this.compiled.length;
+    // Launch-lip geometry (launch-ramp levels only).
+    let lipH: number | null = null;
+    let lipD: number | null = null;
+    const lr = this.compiled.launchRamp;
+    if (this.level.frq && lr) {
+      lipH = lr.pos[1] - lr.catchPos[1];
+      lipD = Math.hypot(lr.catchPos[0] - lr.pos[0], lr.catchPos[2] - lr.pos[2]);
+    }
+    // Selected-piece displacement (general: end frame minus start frame).
+    let sel: { dx: number; dy: number; len: number } | null = null;
+    const i = this.selected;
+    const frames = this.compiled.pieceEndFrames;
+    const arc = this.compiled.pieceArcEnds;
+    const piece = this.builder.list()[i];
+    if (i >= 0 && piece && piece.kind !== 'start' && piece.kind !== 'goal' && frames[i]) {
+      const end = frames[i]!.pos;
+      const start = (i > 0 && frames[i - 1] ? frames[i - 1]!.pos : this.level.start.pos);
+      const dx = Math.hypot(end[0] - start[0], end[2] - start[2]);
+      const dy = end[1] - start[1];
+      const len = (arc[i] ?? 0) - (i > 0 ? (arc[i - 1] ?? 0) : 0);
+      sel = { dx, dy, len };
+      if (this.mode === 'BUILD') {
+        this.dims.show(
+          [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2, (start[2] + end[2]) / 2],
+          dx, dy, len,
+        );
+      } else this.dims.hide();
+    } else {
+      this.dims.hide();
+    }
+    this.drawer.setBuildInfo({ distToGoal, trackLength, lipH, lipD, sel });
+    // Feed the FRQ Build tab the live geometry it compares against the derived
+    // equation: release height above the goal level, launch-lip H/D, current
+    // spring compression, and track length.
+    const startY = this.track ? this.track.positionAt(0)[1] : this.level.start.pos[1];
+    this.frqPanel.updateBuild({
+      env: this.frqPanel.givenValues(),
+      m: {
+        releaseHeight: startY - goal[1],
+        lipH,
+        lipD,
+        springX: this.springCompression(),
+        trackLength,
+      },
+    });
+  }
+
+  // Current spring-launcher compression on this level (null if no spring piece).
+  private springCompression(): number | null {
+    const sp = this.builder.list().find((p) => p.kind === 'spring-launcher');
+    const x = sp?.params['compression'];
+    return typeof x === 'number' ? x : null;
+  }
+
+  // World position of the end of the built track (last real piece's end frame),
+  // i.e. the launch lip / track endpoint the distance-to-target is measured from.
+  private endFramePos(): [number, number, number] {
+    const frames = this.compiled.pieceEndFrames;
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i];
+      if (f) return f.pos as [number, number, number];
+    }
+    return this.level.start.pos as [number, number, number];
+  }
+
+  // Blow the cart apart at its current resting point — debris burst + boom — and
+  // hide the intact mesh. Fired on any genuine crash or missed landing.
+  private explodeCart(): void {
+    if (this.explodedThisRun) return;
+    const p = this.car.object.position;
+    this.explosion.burst([p.x, p.y, p.z]);
+    this.car.object.visible = false;
+    this.audio.explode();
+    this.explodedThisRun = true;
   }
 
   private scheduleParamRecompile(): void {
@@ -513,6 +729,7 @@ export class Game {
       const idx = o?.userData['pieceIndex'];
       if (typeof idx !== 'number' || idx === this.selected) return;
       this.selected = idx;
+      this.audio.selectPiece();
       this.afterSelectionChange();
     });
   }
@@ -534,14 +751,38 @@ export class Game {
   }
 
   private afterSelectionChange(): void {
-    this.pieceProps.render(this.builder.list(), this.selected);
-    this.dock.setSelected(this.builder.list()[this.selected] ?? null);
     this.syncSelection();
+    this.updateBuildReadouts();
+  }
+
+  // Arrow-key precision tuning: ↑/↓ change the selected piece's primary param
+  // (first draggable axis), ←/→ the secondary, by one param step. Replaces the
+  // removed dock steppers.
+  private nudgeSelected(axis: 'primary' | 'secondary', dir: -1 | 1): void {
+    if (this.selected < 0) return;
+    const piece = this.builder.list()[this.selected];
+    if (!piece) return;
+    const editable = piece.locked ? (piece.editableKeys ?? []) : null;
+    const def = PIECES[piece.kind];
+    const keys = def.params
+      .map((p) => p.key)
+      .filter((k) => !editable || editable.includes(k));
+    const key = axis === 'primary' ? keys[0] : (keys[1] ?? keys[0]);
+    if (!key) return;
+    const meta = def.params.find((p) => p.key === key)!;
+    const cur = piece.params[key] ?? meta.default;
+    const next = Math.max(meta.min, Math.min(meta.max, cur + dir * meta.step));
+    this.builder.setParam(this.selected, key, next);
+    this.recompile(false);
+    this.afterSelectionChange();
   }
 
   // --- Ride ---------------------------------------------------------------
   private testRide(): void {
-    if (this.builder.count() === 0) {
+    // Build levels (non-empty palette) need at least one player piece. Knob/tower
+    // levels ship a complete locked track and an empty palette, so they're always
+    // rideable — don't block them with the "add a piece" guard.
+    if (this.builder.count() === 0 && this.level.palette.length > 0) {
       this.objective.setStatus(
         'Add at least one track piece first — a Slope angled downhill is the usual start.',
         'info',
@@ -598,6 +839,7 @@ export class Game {
         muOverride,
         gates: gates.length ? gates : undefined,
         launchRamp,
+        kappaCap: (s) => this.compiled.loopKappaCap((s * bTotal) / tLen),
       },
     );
     this.ghost = new Simulation(
@@ -609,6 +851,14 @@ export class Game {
     );
     this.mode = 'RIDE';
     this.finished = false;
+    this.flying = false;
+    this.flightHold = 0;
+    this.drawer.setMode('ride');
+    this.dims.hide();
+    this.explosion.clear();
+    this.car.object.visible = true;
+    this.explodedThisRun = false;
+    this.clackS = 0;
     this.maxG = 0;
     this.acc = 0;
     this.prevEThermal = 0;
@@ -623,12 +873,89 @@ export class Game {
         ? gp.checkpointFraction * this.track.length
         : Infinity;
     this.drawer.bar.reset(budget(this.sim.state, this.track, this.sim.cfg).total);
-    this.drawer.calcViz.reset();
     this.sceneEditor.setTarget(-1, null, null);
     this.drawer.setOpen(true);
     this.setCamMode('chase');
     this.dock.setRiding(true);
     this.objective.setStatus(`Riding ${L.title}…`, 'info');
+    this.audio.testRideStart();
+    this.audio.startRolling(0);
+  }
+
+  // The world Y the cart is released from = the top of the built track (control
+  // point 0). Confirm specs that reference release height as `h` read this so a
+  // derivation graded against the build's actual geometry stays self-consistent
+  // (peakHeight is seeded from this same value in testRide).
+  private releaseHeight(): number {
+    return this.track ? this.track.positionAt(0)[1] : 0;
+  }
+
+  // Explore mode: a changed given flows into any locked piece parameterized by
+  // it, then a recompile rebuilds geometry, decor, and labels so the student
+  // sees the whole scenario react to the variable they moved.
+  private applyGivenChange(sym: string, value: number): void {
+    // Special case: launch-tower height `h`. The cart releases from the start, so
+    // `h` IS the start-frame Y; a locked descent slope drops by `h` to keep the
+    // loop/patch at base level. Dragging the tower moves both and recompiles.
+    if (sym === 'h' && this.level.towerHeight) {
+      this.builder.setStartHeight(value);
+      if (this.level.towerHeight.descentParam) {
+        this.builder.setLockedParam('slope', 'drop', value);
+      }
+      this.recompile(true);
+      this.positionStartPad(value);
+      return;
+    }
+    // Special case: slope steepness `s = sin θ`. Derive the locked descent's drop
+    // from s over the fixed run and raise the start to match (descent ends at base
+    // level), so steeper ⇒ taller + faster, with terminal speed v_term=√(mgs/b).
+    if (sym === 's' && this.level.steepnessKnob) {
+      const run = this.level.steepnessKnob.run;
+      const drop = (run * value) / Math.sqrt(Math.max(1e-3, 1 - value * value));
+      this.builder.setStartHeight(drop);
+      this.builder.setLockedParam('slope', 'drop', drop);
+      this.recompile(true);
+      this.positionStartPad(drop);
+      return;
+    }
+    // Special case: quadratic-drag coefficient `b` is a SIM/level param, not a
+    // piece param (F_drag = drag * v^2). Explore on `b` must update the level's
+    // drag and recompile so the next ride uses the new resistive force.
+    if (sym === 'b') {
+      this.level.drag = value;
+      this.recompile(true);
+      return;
+    }
+    const map = this.level.givenDrives?.[sym];
+    if (map) {
+      this.builder.setLockedParam(map.pieceKind, map.param, value);
+      this.recompile(true);
+    }
+  }
+
+  // Refresh the objective chips/counter from current state WITHOUT a ride, so
+  // the "solve every part" chip lights the moment the FRQ is solved (and on
+  // level load) instead of only after a Test Ride. Only `frq-solved` is knowable
+  // before a ride; every ride/measurement requirement (reach-goal, complete-loop,
+  // clear-gap, speed-at-gate, ...) stays "not met" until the cart actually rides.
+  // (A zeroed run would mis-report complete-loop as met, since loopDetached
+  // defaults false — so we light only frq-solved here rather than evaluating.)
+  private refreshObjectiveChips(): void {
+    if (!this.compiled) return;
+    if (this.finished) {
+      this.objective.setChips(
+        evaluateRequirements(this.level, this.builder, this.compiled, this.lastRun(), {
+          frqSolved: this.frqSolved,
+        }),
+      );
+      return;
+    }
+    const statuses = this.level.requirements.map((req) => ({
+      req,
+      label: '',
+      met: req.kind === 'frq-solved' ? this.frqSolved : false,
+    }));
+    this.objective.setChips(statuses);
   }
 
   private lastRun(): RunResult {
@@ -646,6 +973,8 @@ export class Game {
         | [number, number, number]
         | undefined,
       energyLost: this.sim?.state.eThermal ?? 0,
+      maxSpeed: this.topSpeed,
+      airtime: this.airtime,
     };
   }
   private lastReached = false;
@@ -653,8 +982,11 @@ export class Game {
 
   private endRide(reached: boolean, failure: FailureKind | null): void {
     this.finished = true;
+    this.flying = false;
     this.mode = 'BUILD';
-    this.setCamMode('orbit');
+    this.audio.stopRolling();
+    this.drawer.setMode('build');
+    this.setCamMode('orbit'); // also clears the held flight camera
     this.dock.setRiding(false);
     this.syncSelection();
     this.lastReached = reached;
@@ -681,16 +1013,51 @@ export class Game {
     };
   }
 
-  private evaluateAndReport(run: RunResult): void {
+  // `fromRide` distinguishes a fresh test-ride (show the full run summary
+  // dialog) from a re-evaluation triggered by solving an FRQ part or the
+  // symbolic gate. On a non-ride re-eval we only refresh the requirement chips
+  // and never re-pop the previous run's summary — popping a stale "Run failed"
+  // dialog after every answer submission was a bug. The lone exception is when
+  // solving just completed the level, which falls through to the cleared branch.
+  private evaluateAndReport(run: RunResult, fromRide = true): void {
     if (!this.sim || !this.track) return;
     const statuses = evaluateRequirements(
       this.level,
       this.builder,
       this.compiled,
       run,
+      { frqSolved: this.frqSolved },
     );
     this.objective.setChips(statuses);
+    if (this.level.frq) {
+      const cf = this.level.frq.confirm;
+      if (cf) {
+        const measured =
+          cf.measure === 'speed-at-gate' && cf.gateId
+            ? (run.gateSpeeds[cf.gateId] ?? 0)
+            : cf.measure === 'final-velocity'
+              ? run.finalV
+              : run.reachedGoal
+                ? 1
+                : 0;
+        // Evaluate against the LIVE given values (the knob the student set, in
+        // sync with the geometry), not the level defaults — otherwise a spring/
+        // tower set away from its default would confirm against the wrong value.
+        // The geometry-derived release height overrides `h`.
+        const { expected, met } = evaluateConfirm(
+          cf,
+          this.frqPanel.liveGivens(),
+          measured,
+          { h: this.releaseHeight() },
+        );
+        this.frqPanel.setConfirm(met, expected, measured);
+      }
+    }
     const allMet = statuses.every((s) => s.met);
+
+    // FRQ/gate re-eval that did not just complete the level: chips are already
+    // refreshed above, so stop here — no run-summary dialog.
+    if (!fromRide && !allMet) return;
 
     if (run.failure) {
       const st = this.sim.state;
@@ -705,8 +1072,21 @@ export class Game {
         const msg =
           'The cart never got moving. It starts at rest, so it needs to go DOWNHILL first — gravity converts height into speed. Add a Slope piece angled downward (negative grade) right after the start. Flat or uphill track from a standstill goes nowhere.';
         this.objective.setStatus(msg, 'fail');
+        this.audio.runFailed();
         this.summary.show('failed', 'The cart did not move', msg, null);
         return;
+      }
+      // For a missed projectile landing, the diagnostic reports how far OUTSIDE
+      // the catch pad the cart touched down — distance from the landing point to
+      // the pad centre, less the pad radius. Without this the template printed a
+      // meaningless "off by 0.00 m".
+      let dist = 0;
+      const lr = this.compiled.launchRamp;
+      if (run.landedAt && lr) {
+        const [lx, ly, lz] = run.landedAt;
+        const [cx, cy, cz] = lr.catchPos;
+        const toCentre = Math.hypot(lx - cx, ly - cy, lz - cz);
+        dist = Math.max(0, toCentre - lr.catchRadius);
       }
       const diag = diagnose(run.failure as FailureKind, {
         v: st.v,
@@ -718,8 +1098,10 @@ export class Game {
         vNeed2: need2,
         dh: Math.max(0, (need2 - v2) / (2 * this.level.g)),
         gForce: this.maxG,
+        dist,
       });
       this.objective.setStatus(`Run failed. ${diag}`, 'fail');
+      this.explodeCart();
       this.summary.show('failed', 'Run failed', diag, this.rideStats());
       return;
     }
@@ -735,6 +1117,7 @@ export class Game {
     if (allMet) {
       const msg = `Every requirement met. Energy lost to heat: ${this.sim.state.eThermal.toFixed(0)} J.`;
       this.objective.setStatus(`Cleared! ${msg}`, 'ok');
+      this.audio.levelCleared();
       const outcome: RideOutcome = 'cleared';
       this.summary.show(
         outcome,
@@ -754,14 +1137,16 @@ export class Game {
   private placeCars(s: number, gs: number): void {
     if (!this.track) return;
     this.car.place(this.track, s, this.compiled.upAt(s));
+    this.car.object.visible = true;
     this.ghostCar.object.visible = this.mode === 'RIDE';
     if (this.ghost && this.mode === 'RIDE')
       this.ghostCar.place(this.track, gs, this.compiled.upAt(gs));
   }
 
   private rideStep(): void {
-    if (!this.sim || !this.track || this.finished) return;
+    if (!this.sim || !this.track || this.finished || this.flying) return;
     const r = this.sim.step(PHYS_DT);
+    this.lastStep = r;
     this.lastAccel = r.accel;
     this.maxG = Math.max(this.maxG, r.gForce);
     this.rideTime += PHYS_DT;
@@ -780,19 +1165,6 @@ export class Game {
     ) {
       this.checkpointKE = budget(st, this.track, this.sim.cfg).ke;
     }
-    const cfg = this.sim.cfg;
-    const fr = this.track.frameAt(st.s);
-    const resistive =
-      cfg.mass *
-      (frictionAccelMag(fr, st.v, cfg) + dragAccelMag(st.v, cfg));
-    this.drawer.calcViz.update({
-      s: st.s,
-      v: st.v,
-      accel: r.accel,
-      tangentialForce: cfg.mass * r.accel,
-      frictionPower: resistive * Math.abs(st.v),
-      dEthermal_dt: (st.eThermal - this.prevEThermal) / PHYS_DT,
-    });
     this.prevEThermal = st.eThermal;
     const p = this.track.positionAt(st.s);
     const gp = this.level.goal.pos;
@@ -803,47 +1175,126 @@ export class Game {
       this.endRide(true, null);
       return;
     }
-    if (this.sim.done) this.endRide(false, this.sim.failure);
+    if (this.sim.done) {
+      // A launch ramp hands back the whole projectile arc at once: play it as a
+      // flight before resolving, so the cart visibly arcs to (or past) the pad.
+      if (this.sim.ballistic) this.beginFlight();
+      else this.endRide(false, this.sim.failure);
+    }
+  }
+
+  // Enter the ballistic flight phase: animate the cart along the sim's computed
+  // arc, then resolve the run at touchdown. The camera keeps whatever mode the
+  // ride was in — in Follow the chase rig carries onto the cart through the arc
+  // (stepFlight -> cameras.followPoint); in Orbit the player keeps their framing.
+  private beginFlight(): void {
+    if (!this.sim?.ballistic) {
+      this.endRide(false, this.sim?.failure ?? null);
+      return;
+    }
+    this.flying = true;
+    this.flightSamples = this.sim.ballistic.samples as [number, number, number][];
+    this.flightT = 0;
+    this.flightHold = 0;
+    this.flightFailure = this.sim.failure;
+    this.audio.stopRolling();
+    this.audio.launchWhoosh();
+    // Samples are generated at ~60/s; replay in real time, min 0.6 s so even a
+    // short hop reads.
+    this.flightDur = Math.max(0.6, (this.flightSamples.length - 1) / 60);
+    this.ghostCar.object.visible = false;
+  }
+
+  private flightPosAt(u: number): [number, number, number] {
+    const n = this.flightSamples.length;
+    if (n === 0) return [0, 0, 0];
+    if (n === 1) return this.flightSamples[0]!;
+    const f = Math.max(0, Math.min(1, u)) * (n - 1);
+    const i = Math.min(n - 2, Math.floor(f));
+    const k = f - i;
+    const a = this.flightSamples[i]!;
+    const b = this.flightSamples[i + 1]!;
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  }
+
+  private stepFlight(dt: number): void {
+    if (this.finished || this.flightSamples.length === 0) return;
+    this.flightT += dt;
+    const u = this.flightDur > 0 ? this.flightT / this.flightDur : 1;
+    const pos = this.flightPosAt(u);
+    const ahead = this.flightPosAt(Math.min(1, u + 0.02));
+    const dir: [number, number, number] = [
+      ahead[0] - pos[0],
+      ahead[1] - pos[1],
+      ahead[2] - pos[2],
+    ];
+    this.car.placeAtPoint(pos, dir);
+    this.cameras.followPoint(pos, dir, dt);
+    if (u >= 1) {
+      // First touchdown frame: a clean catch thuds, a miss blows up on impact.
+      // Then linger a beat so the player reads where it came down.
+      if (this.flightHold === 0) {
+        if (this.flightFailure != null) this.explodeCart();
+        else this.audio.landThud();
+      }
+      this.flightHold += dt;
+      if (this.flightHold > 0.55) {
+        this.flying = false;
+        this.endRide(false, this.flightFailure);
+      }
+    }
   }
 
   private loop = (t: number): void => {
     const dt = Math.min(MAX_FRAME, (t - this.last) / 1000);
     this.last = t;
-    if (this.mode === 'RIDE' && !this.finished && this.sim && this.track) {
+    if (this.flying) {
+      this.stepFlight(dt);
+    } else if (this.mode === 'RIDE' && !this.finished && this.sim && this.track) {
       this.acc += dt;
       let n = 0;
-      while (this.acc >= PHYS_DT && n < 600 && !this.finished) {
+      while (this.acc >= PHYS_DT && n < 600 && !this.finished && !this.flying) {
         this.rideStep();
         this.acc -= PHYS_DT;
         n++;
       }
-      if (this.sim && this.track) {
+      if (!this.flying && this.sim && this.track) {
         this.placeCars(this.sim.state.s, this.ghost?.state.s ?? 0);
         const b = budget(this.sim.state, this.track, this.sim.cfg);
         this.drawer.bar.update(b);
-        const fr = this.track.frameAt(this.sim.state.s);
-        const Nmag = Math.abs(
-          this.sim.cfg.mass * this.sim.state.v * this.sim.state.v * fr.kappa +
-            this.sim.cfg.mass * this.sim.cfg.g * fr.N[1],
-        );
-        this.drawer.readouts.update({
-          v: this.sim.state.v,
-          h: this.track.positionAt(this.sim.state.s)[1],
-          normalForce: Nmag,
-          gForce: Nmag / (this.sim.cfg.mass * this.sim.cfg.g),
-          dvdt: this.lastAccel,
+        const curSpeed = Math.abs(this.sim.state.v);
+        this.audio.updateRolling(curSpeed);
+        const st = this.sim.state;
+        this.drawer.setLive({
+          v: curSpeed,
+          h: this.track.positionAt(st.s)[1],
+          ke: b.ke,
+          pe: b.pe,
+          normalForce: this.lastStep?.normalForce ?? 0,
+          gForce: this.lastStep?.gForce ?? 0,
+          accel: this.lastStep?.accel ?? 0,
+          airtime: this.airtime,
         });
+        // Wheel-over-rail clacks, paced by distance so cadence rises with speed
+        // without machine-gunning.
+        if (Math.abs(st.s - this.clackS) > 4.5 && curSpeed > 3) {
+          this.clackS = st.s;
+          this.audio.railClack();
+        }
       }
     }
-    this.cameras.update(
-      this.track ??
-        new Track3D([
-          [0, 0, 0],
-          [1, 0, 0],
-        ]),
-      this.sim?.state.s ?? 0,
-      dt,
-    );
+    if (!this.flying) {
+      this.cameras.update(
+        this.track ??
+          new Track3D([
+            [0, 0, 0],
+            [1, 0, 0],
+          ]),
+        this.sim?.state.s ?? 0,
+        dt,
+      );
+    }
+    this.explosion.update(dt);
     this.sceneEditor.update();
     this.scene.render(this.cameras.camera);
     requestAnimationFrame(this.loop);

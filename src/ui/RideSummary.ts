@@ -68,6 +68,14 @@ export class RideSummary {
     this.el.dataset['show'] = 'false';
   }
 
+  // Hide AND clear the card content, so a level switch can never flash the
+  // previous level's run stats if the card is ever re-shown.
+  reset(): void {
+    this.el.dataset['show'] = 'false';
+    this.card.replaceChildren();
+    delete this.card.dataset['outcome'];
+  }
+
   show(
     outcome: RideOutcome,
     title: string,

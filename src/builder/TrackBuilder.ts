@@ -5,11 +5,16 @@ import type { PieceKind } from './pieces';
 import { PIECES, pieceDefault } from './pieces';
 import type { PhysicsCharacterization } from './characterizations';
 import { evalVariableForce } from './characterizations';
+import type { FixedPiece } from '../levels/types';
 
 export interface PieceInstance {
   kind: PieceKind;
   params: Record<string, number>;
   characterization?: PhysicsCharacterization;
+  // Pre-placed locked piece: cannot be deleted; only `editableKeys` are
+  // draggable by the player.
+  locked?: boolean;
+  editableKeys?: string[];
 }
 
 export interface CompiledTrack {
@@ -26,6 +31,14 @@ export interface CompiledTrack {
   pieceEndFrames: Frame[];
   length: number;
   loopSpans: [number, number][]; // arc-length windows of loop pieces
+  // Inside a loop the design curvature is the known constant 1/radius. The
+  // Catmull-Rom track spline only APPROXIMATES that circle and overshoots ~1.4x
+  // right at the bottom seam (a straight→circle curvature discontinuity), which
+  // would inflate the loop's normal force, g-force and friction loss far above
+  // the physics the loop is meant to teach. loopKappaCap returns the design
+  // curvature ceiling at arc-length s when s is inside a loop (so the sim can
+  // clamp the spline's noisy curvature to the intended circle), else null.
+  loopKappaCap: (s: number) => number | null;
   endFrame: Frame;
   upAt: (s: number) => Vec3;
   appliedForceAt: (s: number) => number;
@@ -56,40 +69,80 @@ export interface CompiledTrack {
 // physics core consumes. Pure (zero Three.js) and unit-testable.
 export class TrackBuilder {
   private pieces: PieceInstance[] = [];
+  private nFixedPost = 0;
 
-  constructor(private startFrame: Frame) {
+  constructor(
+    private startFrame: Frame,
+    opts: { fixedPre?: FixedPiece[]; fixedPost?: FixedPiece[] } = {},
+  ) {
     this.pieces.push({ kind: 'start', params: {} });
+    for (const fp of opts.fixedPre ?? []) this.pieces.push(toLocked(fp));
+    for (const fp of opts.fixedPost ?? []) this.pieces.push(toLocked(fp));
+    this.nFixedPost = (opts.fixedPost ?? []).length;
   }
 
   list(): readonly PieceInstance[] {
     return this.pieces;
   }
-  // Indices of editable pieces (everything except the seeded start marker).
-  add(kind: PieceKind): void {
-    // Keep the goal marker (if any) last.
-    const goalIdx = this.pieces.findIndex((p) => p.kind === 'goal');
-    const inst = { kind, params: pieceDefault(kind) };
-    if (goalIdx >= 0) this.pieces.splice(goalIdx, 0, inst);
-    else this.pieces.push(inst);
+
+  // Release-height (launch-tower) levels: the cart is released from rest at the
+  // start, so the release height IS the start-frame Y. Moving the tower up/down
+  // moves control-point 0; the next compile() starts from the new height. Paired
+  // with a locked descent slope whose `drop` is set to the same value, this keeps
+  // the loop/patch at base level so `h` stays the exact release-above-base.
+  setStartHeight(y: number): void {
+    this.startFrame = {
+      ...this.startFrame,
+      pos: [this.startFrame.pos[0], y, this.startFrame.pos[2]],
+    };
   }
+  startHeight(): number {
+    return this.startFrame.pos[1];
+  }
+
+  private playerInsertIdx(): number {
+    let idx = this.pieces.length;
+    const hasGoal = this.pieces[this.pieces.length - 1]?.kind === 'goal';
+    if (hasGoal) idx -= 1;
+    idx -= this.nFixedPost;
+    return idx;
+  }
+
+  add(kind: PieceKind): number {
+    const at = this.playerInsertIdx();
+    this.pieces.splice(at, 0, { kind, params: pieceDefault(kind) });
+    return at;
+  }
+
   removeLast(): void {
-    // Remove the last non-start, non-goal piece.
     for (let i = this.pieces.length - 1; i >= 0; i--) {
-      const k = this.pieces[i]!.kind;
-      if (k !== 'start' && k !== 'goal') {
-        this.pieces.splice(i, 1);
-        return;
-      }
+      const p = this.pieces[i]!;
+      if (p.kind === 'start' || p.kind === 'goal' || p.locked) continue;
+      this.pieces.splice(i, 1);
+      return;
     }
   }
+
   removeAt(i: number): void {
-    const k = this.pieces[i]?.kind;
-    if (!k || k === 'start' || k === 'goal') return;
+    const p = this.pieces[i];
+    if (!p || p.kind === 'start' || p.kind === 'goal' || p.locked) return;
     this.pieces.splice(i, 1);
   }
+
+  isLocked(i: number): boolean {
+    return !!this.pieces[i]?.locked;
+  }
+
   setParam(i: number, key: string, val: number): void {
     const inst = this.pieces[i];
     if (inst) inst.params[key] = val;
+  }
+  // Set a param on the FIRST locked piece of `kind` (Explore-mode cascade).
+  // compile() reads each piece's `params`, so mutating it here makes a changed
+  // given flow into the locked geometry on the next recompile.
+  setLockedParam(kind: PieceKind, param: string, value: number): void {
+    const p = this.pieces.find((pi) => pi.locked && pi.kind === kind);
+    if (p) p.params[param] = value;
   }
   setCharacterization(i: number, c: PhysicsCharacterization): void {
     const inst = this.pieces[i];
@@ -101,7 +154,7 @@ export class TrackBuilder {
   }
   count(): number {
     return this.pieces.filter(
-      (p) => p.kind !== 'start' && p.kind !== 'goal',
+      (p) => p.kind !== 'start' && p.kind !== 'goal' && !p.locked,
     ).length;
   }
 
@@ -114,6 +167,10 @@ export class TrackBuilder {
     const pieceEndFrames: Frame[] = []; // each piece's end frame
     const cumLen: number[] = []; // cumulative arc length at each control point
     const loopSpans: [number, number][] = [];
+    // Design curvature ceiling per loop span: 1/radius (the circle the loop
+    // approximates). A small margin above 1/R is allowed so a real interior
+    // ripple is untouched and only the bottom-seam overshoot is clamped.
+    const loopCaps: { from: number; to: number; cap: number }[] = [];
     const forces: { from: number; to: number; n: number }[] = [];
     const variableForces: {
       from: number;
@@ -141,7 +198,20 @@ export class TrackBuilder {
       total += r.length;
       pieceArcEnds.push(total);
       pieceEndFrames.push(r.end);
-      if (r.isLoop) loopSpans.push([startLen, total]);
+      if (r.isLoop) {
+        loopSpans.push([startLen, total]);
+        // The loop is sampled as a circle of this radius (loop / precise-loop
+        // both read params.radius), so its design curvature is exactly 1/radius.
+        // Substitute that for the spline curvature inside the loop: the
+        // Catmull-Rom spline both OVERSHOOTS 1/R at the bottom seam (phantom high
+        // g + friction) and UNDERSHOOTS toward 0 near the apex (phantom early
+        // loop-top detach). Using the true circle curvature makes the loop's
+        // g-force, normal force, friction and detach test match the analytic
+        // loop the physics gates validate (critical completion at 2.5R, bottom
+        // g = 1 + v^2/(gR)).
+        const radius = inst.params.radius ?? 6;
+        loopCaps.push({ from: startLen, to: total, cap: 1 / radius });
+      }
       if (r.force !== undefined && r.length > 0)
         forces.push({ from: startLen, to: total, n: r.force });
       if (
@@ -244,6 +314,10 @@ export class TrackBuilder {
       for (const z of frictionZones) if (s >= z.from && s <= z.to) return z.mu;
       return null;
     };
+    const loopKappaCap = (s: number): number | null => {
+      for (const c of loopCaps) if (s >= c.from && s <= c.to) return c.cap;
+      return null;
+    };
 
     return {
       controlPoints: points,
@@ -253,6 +327,7 @@ export class TrackBuilder {
       pieceEndFrames,
       length: total,
       loopSpans,
+      loopKappaCap,
       endFrame: frame,
       upAt,
       appliedForceAt,
@@ -262,6 +337,16 @@ export class TrackBuilder {
       speedGates,
     };
   }
+}
+
+function toLocked(fp: FixedPiece): PieceInstance {
+  return {
+    kind: fp.kind,
+    params: { ...pieceDefault(fp.kind), ...(fp.params ?? {}) },
+    characterization: fp.characterization,
+    locked: true,
+    editableKeys: fp.playerEditable ?? [],
+  };
 }
 
 function estLen(r: { points: Vec3[]; length: number }, i: number): number {

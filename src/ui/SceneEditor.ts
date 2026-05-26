@@ -34,7 +34,8 @@ const AXES_PER_KIND: Record<string, { V?: string; T?: string; A?: string }> = {
   dip: { V: 'depth', T: 'width' },
   curve: { T: 'radius', A: 'angle' },
   loop: { V: 'radius' },
-  banked: { T: 'radius', A: 'angle' },
+  banked: { V: 'bank', T: 'radius', A: 'angle' },
+  'spring-launcher': { V: 'compression' },
   brake: { V: 'force', T: 'length' },
   booster: { V: 'force', T: 'length' },
 };
@@ -152,9 +153,11 @@ export class SceneEditor {
   private axes(piece: PieceInstance): { axis: Axis; key: string }[] {
     const map = AXES_PER_KIND[piece.kind] ?? {};
     const out: { axis: Axis; key: string }[] = [];
-    if (map.V) out.push({ axis: 'V', key: map.V });
-    if (map.T) out.push({ axis: 'T', key: map.T });
-    if (map.A) out.push({ axis: 'A', key: map.A });
+    const allow = (key?: string): boolean =>
+      !!key && (!piece.locked || (piece.editableKeys ?? []).includes(key));
+    if (map.V && allow(map.V)) out.push({ axis: 'V', key: map.V });
+    if (map.T && allow(map.T)) out.push({ axis: 'T', key: map.T });
+    if (map.A && allow(map.A)) out.push({ axis: 'A', key: map.A });
     return out;
   }
 
@@ -301,6 +304,8 @@ export class SceneEditor {
       paramDelta = worldDelta * 120;
     } else if (this.dragKey === 'bank') {
       paramDelta = worldDelta * 8; // 1m drag ≈ 8° of bank
+    } else if (this.dragKey === 'compression') {
+      paramDelta = worldDelta * 0.25; // 1m drag ≈ 0.25m of spring compression
     }
     const raw = this.startVal + paramDelta;
     const stepped = Math.round(raw / this.startStep) * this.startStep;

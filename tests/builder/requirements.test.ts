@@ -35,6 +35,8 @@ describe('evaluateRequirements', () => {
       finalKE: 0,
       gateSpeeds: {},
       energyLost: 0,
+      maxSpeed: 0,
+      airtime: 0,
     };
     const lvl = baseLevel([
       { kind: 'reach-goal' },
@@ -59,6 +61,8 @@ describe('evaluateRequirements', () => {
       finalKE: 0,
       gateSpeeds: {},
       energyLost: 0,
+      maxSpeed: 0,
+      airtime: 0,
     };
     const lvl = baseLevel([
       { kind: 'complete-loop' },
@@ -85,6 +89,8 @@ describe('evaluateRequirements', () => {
       finalKE: 0,
       gateSpeeds: {},
       energyLost: 0,
+      maxSpeed: 0,
+      airtime: 0,
     };
     const lvl = baseLevel([{ kind: 'has-peak' }, { kind: 'uses-brake' }]);
     const st = evaluateRequirements(lvl, b, c, run);

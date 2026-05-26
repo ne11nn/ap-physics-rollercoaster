@@ -1,20 +1,20 @@
 import { EnergyBar } from './EnergyBar';
-import { Readouts } from './Readouts';
-import { CalcViz } from './CalcViz';
 import './v2.css';
 
-// Left collapsible drawer (collapsed by default; auto-opens on a ride). It
-// re-houses only the components the app actually drives: the energy budget
-// bar, the live readouts, and the calculus-visibility panel, plus a gate
-// slot. Each section gets one plain sentence so the numbers are not bare.
-// (The old Energy-vs-Time and Graph-Matching panels were never fed data in
-// v2 — they only added clutter — so they are no longer mounted here.)
+// Bottom-left Physics Lab card (Quiet Paper, "Gauge Rows"), collapsible — the
+// quantitative hub. It is mode-aware: while BUILDING it shows the build geometry
+// the player needs (distance to the target, track length, launch-lip height/gap,
+// and the selected piece's horizontal/vertical displacement); while RIDING it
+// streams live Physics C telemetry (speed, height, KE, PE, normal force,
+// g-force, dv/dt, airtime) as labelled rows, each with a thin gauge bar that
+// fills with the live magnitude, above the stacked energy-budget bar.
+// Self-contained DOM, styled by v2.css.
 
 const SVG = 'http://www.w3.org/2000/svg';
-function svg(d: string, fill = 'none', sw = '2'): SVGSVGElement {
+function svg(d: string, sw = '2.2'): SVGSVGElement {
   const el = document.createElementNS(SVG, 'svg');
   el.setAttribute('viewBox', '0 0 24 24');
-  el.setAttribute('fill', fill);
+  el.setAttribute('fill', 'none');
   el.setAttribute('stroke', 'currentColor');
   el.setAttribute('stroke-width', sw);
   el.setAttribute('stroke-linecap', 'round');
@@ -25,161 +25,240 @@ function svg(d: string, fill = 'none', sw = '2'): SVGSVGElement {
   return el;
 }
 
-const IC = {
-  chevron: '<polyline points="9 6 15 12 9 18"/>',
-  close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
-  beaker:
-    '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
-  gauge:
-    '<path d="M4 18a8 8 0 1 1 16 0"/><line x1="12" y1="18" x2="16" y2="11"/>',
-  sigma: '<path d="M18 5H7l6 7-6 7h11"/>',
-  flag: '<path d="M5 21V4"/><path d="M5 5h11l-2 4 2 4H5"/>',
-};
+const IC_BEAKER =
+  '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>';
+const IC_CHEVRON = '<path d="M6 9l6 6 6-6"/>';
 
-function section(
-  iconPath: string,
-  label: string,
-  blurb: string,
-  child: HTMLElement,
-  extraClass = '',
-): HTMLElement {
-  const sec = document.createElement('section');
-  sec.className = `rc-section ${extraClass}`.trim();
-  const head = document.createElement('div');
-  head.className = 'rc-section__head';
-  head.append(svg(iconPath));
-  const lbl = document.createElement('span');
-  lbl.className = 'rc-eyebrow';
-  lbl.textContent = label;
-  head.append(lbl);
-  const note = document.createElement('p');
-  note.className = 'rc-section__note';
-  note.textContent = blurb;
-  const body = document.createElement('div');
-  body.className = 'rc-section__body';
-  body.append(child);
-  sec.append(head, note, body);
-  return sec;
+// Build-mode geometry. lipH/lipD are null on non-launch levels (the rows hide);
+// sel is null when nothing is selected.
+export interface BuildInfo {
+  distToGoal: number;
+  trackLength: number;
+  lipH: number | null;
+  lipD: number | null;
+  sel: { dx: number; dy: number; len: number } | null;
+}
+
+// Ride-mode live telemetry (one frame).
+export interface LiveTelemetry {
+  v: number; // speed (m/s)
+  h: number; // height (m)
+  ke: number; // kinetic energy (J)
+  pe: number; // gravitational PE (J)
+  normalForce: number; // |N| from the track (N)
+  gForce: number; // |N| / (m g) felt by rider
+  accel: number; // dv/dt (m/s²)
+  airtime: number; // accumulated airtime (s)
+}
+
+type Mode = 'build' | 'ride';
+
+// One gauge row: a value cell plus an optional fill bar normalised to `max`.
+interface GaugeRow {
+  v: HTMLElement;
+  fill: HTMLElement | null;
+  max: number;
 }
 
 export class PhysicsDrawer {
   readonly el: HTMLElement;
   readonly bar: EnergyBar;
-  readonly readouts: Readouts;
-  readonly calcViz: CalcViz;
 
-  private panel: HTMLElement;
-  private gateSlot: HTMLElement;
-  private gateSection: HTMLElement;
-  private handleBtn: HTMLButtonElement;
-  private open = false;
+  private chev: HTMLButtonElement;
+  private buildHost: HTMLElement;
+  private liveHost: HTMLElement;
+  // build rows
+  private bDist: HTMLElement;
+  private bLen: HTMLElement;
+  private bLipRow: HTMLElement;
+  private bLipH: HTMLElement;
+  private bGapRow: HTMLElement;
+  private bGapD: HTMLElement;
+  private bSel: HTMLElement;
+  // live gauge rows
+  private gv: Record<string, GaugeRow> = {};
+  private open = true;
+  private mode: Mode = 'build';
 
   constructor() {
     this.bar = new EnergyBar();
-    this.readouts = new Readouts();
-    this.calcViz = new CalcViz();
 
-    this.el = document.createElement('div');
-    this.el.className = 'rc-root rc-drawer';
-    this.el.dataset['open'] = 'false';
+    this.el = document.createElement('section');
+    this.el.className = 'rc-root rc-lab rc-card';
+    this.el.dataset['collapsed'] = 'false';
+    this.el.dataset['mode'] = 'build';
+    this.el.setAttribute('aria-label', 'Physics lab');
 
-    this.panel = document.createElement('aside');
-    this.panel.className = 'rc-drawer__panel';
-    this.panel.setAttribute('aria-label', 'Physics lab');
-    this.panel.setAttribute('aria-hidden', 'true');
+    // --- card head: beaker icon + title + LIVE badge + chevron ----------
+    const head = document.createElement('div');
+    head.className = 'rc-card__head';
+    head.append(svg(IC_BEAKER));
+    const title = document.createElement('h2');
+    title.textContent = 'Physics Lab';
+    const badge = document.createElement('span');
+    badge.className = 'rc-badge';
+    badge.textContent = 'LIVE';
+    this.chev = document.createElement('button');
+    this.chev.type = 'button';
+    this.chev.className = 'rc-card__chev';
+    this.chev.setAttribute('aria-label', 'Collapse physics lab');
+    this.chev.setAttribute('aria-expanded', 'true');
+    this.chev.append(svg(IC_CHEVRON, '2.6'));
+    head.append(title, badge, this.chev);
+    head.addEventListener('click', () => this.toggle());
 
-    const bar = document.createElement('div');
-    bar.className = 'rc-drawer__bar';
-    const heading = document.createElement('div');
-    heading.className = 'rc-drawer__heading';
-    const eyebrow = document.createElement('span');
-    eyebrow.className = 'rc-eyebrow';
-    eyebrow.textContent = 'Physics Lab';
-    const strong = document.createElement('strong');
-    strong.textContent = 'Live energy & motion';
-    heading.append(eyebrow, strong);
+    // --- collapsible body -----------------------------------------------
+    const wrap = document.createElement('div');
+    wrap.className = 'rc-card__bodywrap';
+    const clip = document.createElement('div');
+    clip.className = 'rc-card__clip';
+    const body = document.createElement('div');
+    body.className = 'rc-card__body';
 
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'rc-drawer__close';
-    closeBtn.setAttribute('aria-label', 'Collapse physics lab');
-    closeBtn.append(svg(IC.close));
-    closeBtn.addEventListener('click', () => this.setOpen(false));
-    bar.append(heading, closeBtn);
+    // Build block: geometry rows the player needs while laying track.
+    this.buildHost = document.createElement('div');
+    this.buildHost.className = 'rc-lab__build';
+    const bSec = document.createElement('div');
+    bSec.className = 'rc-lab__sec';
+    bSec.textContent = 'Build';
+    this.buildHost.append(bSec);
+    this.bDist = this.geoRow('Dist to target');
+    this.bLen = this.geoRow('Track length');
+    this.bLipH = this.geoRow('Launch lip H');
+    this.bLipRow = this.bLipH.closest('.rc-lab__grow') as HTMLElement;
+    this.bGapD = this.geoRow('Gap to pad D');
+    this.bGapRow = this.bGapD.closest('.rc-lab__grow') as HTMLElement;
+    this.bSel = this.geoRow('Selected Δ');
 
-    const scroll = document.createElement('div');
-    scroll.className = 'rc-drawer__scroll';
+    // Live block: gauge rows + energy bar (ride only).
+    this.liveHost = document.createElement('div');
+    this.liveHost.className = 'rc-lab__live';
+    const lSec = document.createElement('div');
+    lSec.className = 'rc-lab__sec';
+    lSec.textContent = 'Live telemetry';
+    this.liveHost.append(lSec);
+    this.gaugeRow('v', 'Speed', 25, false);
+    this.gaugeRow('h', 'Height', 40, false);
+    this.gaugeRow('ke', 'Kinetic energy', 500, false);
+    this.gaugeRow('pe', 'Potential energy', 500, false);
+    this.gaugeRow('N', 'Normal force |N|', 80, true);
+    this.gaugeRow('g', 'g-force', 6, true);
+    this.gaugeRow('a', 'dv/dt', 30, false);
+    this.gaugeRow('air', 'Airtime', 3, false);
+    this.liveHost.append(this.bar.el);
 
-    this.gateSlot = document.createElement('div');
-    this.gateSlot.className = 'rc-gate-slot';
-    this.gateSection = section(
-      IC.flag,
-      'Challenge',
-      'Answer this to clear the level once the track works.',
-      this.gateSlot,
-    );
-    this.gateSection.hidden = true;
-
-    scroll.append(
-      this.gateSection,
-      section(
-        IC.beaker,
-        'Energy Budget',
-        'Height becomes speed: blue is potential, red is kinetic, amber is energy lost to friction. The total only ever shrinks.',
-        this.bar.el,
-        'rc-section--energybar',
-      ),
-      section(
-        IC.gauge,
-        'Live Readouts',
-        'The cart right now — speed, height, the track’s push on it, and g-force.',
-        this.readouts.el,
-      ),
-      section(
-        IC.sigma,
-        'Calculus View',
-        'The same ride as derivatives and integrals: net force = m·dv/dt, and heat = ∫ friction·ds.',
-        this.calcViz.el,
-      ),
-    );
-
-    this.panel.append(bar, scroll);
-
-    this.handleBtn = document.createElement('button');
-    this.handleBtn.type = 'button';
-    this.handleBtn.className = 'rc-drawer__handle';
-    this.handleBtn.setAttribute('aria-label', 'Open physics lab');
-    this.handleBtn.setAttribute('aria-expanded', 'false');
-    this.handleBtn.append(svg(IC.beaker));
-    const hl = document.createElement('span');
-    hl.className = 'rc-drawer__handle-label';
-    hl.textContent = 'Physics Lab';
-    this.handleBtn.append(hl);
-    this.handleBtn.append(svg(IC.chevron));
-    this.handleBtn.addEventListener('click', () => this.toggle());
-
-    this.el.append(this.panel, this.handleBtn);
+    body.append(this.buildHost, this.liveHost);
+    clip.append(body);
+    wrap.append(clip);
+    this.el.append(head, wrap);
+    this.setMode('build');
   }
 
-  // Swap the gate widget. Pass null to clear (the section then hides).
-  mountGate(node: HTMLElement | null): void {
-    this.gateSlot.replaceChildren();
-    if (node) {
-      this.gateSlot.append(node);
-      this.gateSection.hidden = false;
-    } else {
-      this.gateSection.hidden = true;
+  // A build geometry row (label + value, no bar). Returns the value element.
+  private geoRow(label: string): HTMLElement {
+    const r = document.createElement('div');
+    r.className = 'rc-lab__grow';
+    const top = document.createElement('div');
+    top.className = 'rc-lab__gtop';
+    const k = document.createElement('span');
+    k.className = 'rc-lab__gk';
+    k.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'rc-lab__gv';
+    v.textContent = '—';
+    top.append(k, v);
+    r.append(top);
+    this.buildHost.append(r);
+    return v;
+  }
+
+  // A live telemetry row (label + value + gauge bar). Stored under `key`.
+  private gaugeRow(key: string, label: string, max: number, accent: boolean): void {
+    const r = document.createElement('div');
+    r.className = 'rc-lab__grow';
+    const top = document.createElement('div');
+    top.className = 'rc-lab__gtop';
+    const k = document.createElement('span');
+    k.className = 'rc-lab__gk';
+    k.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'rc-lab__gv';
+    v.textContent = '—';
+    top.append(k, v);
+    const barEl = document.createElement('div');
+    barEl.className = 'rc-lab__gbar';
+    const fill = document.createElement('span');
+    fill.className = accent ? 'rc-lab__gfill rc-lab__gfill--acc' : 'rc-lab__gfill';
+    fill.style.width = '0%';
+    barEl.append(fill);
+    r.append(top, barEl);
+    this.liveHost.append(r);
+    this.gv[key] = { v, fill, max };
+  }
+
+  private setGauge(key: string, text: string, value: number): void {
+    const row = this.gv[key];
+    if (!row) return;
+    row.v.innerHTML = text;
+    if (row.fill) {
+      const pct = Math.max(0, Math.min(100, (value / row.max) * 100));
+      row.fill.style.width = `${pct}%`;
     }
   }
 
+  setMode(m: Mode): void {
+    this.mode = m;
+    this.el.dataset['mode'] = m;
+    this.buildHost.hidden = m !== 'build';
+    this.liveHost.hidden = m !== 'ride';
+  }
+
+  setBuildInfo(info: BuildInfo): void {
+    this.bDist.innerHTML = `${fmt1(info.distToGoal)}<small> m</small>`;
+    this.bLen.innerHTML = `${fmt1(info.trackLength)}<small> m</small>`;
+    const launch = info.lipH != null && info.lipD != null;
+    this.bLipRow.hidden = !launch;
+    this.bGapRow.hidden = !launch;
+    if (launch) {
+      this.bLipH.innerHTML = `${fmt1(info.lipH!)}<small> m</small>`;
+      this.bGapD.innerHTML = `${fmt1(info.lipD!)}<small> m</small>`;
+    }
+    if (info.sel) {
+      const { dx, dy, len } = info.sel;
+      this.bSel.innerHTML =
+        `↔ ${fmt1(dx)} &nbsp; ↕ ${signed(dy)}<small> m</small> ` +
+        `&nbsp; <span class="rc-lab__gsub">len ${fmt1(len)}</span>`;
+    } else {
+      this.bSel.innerHTML = '<span class="rc-lab__gsub">tap a piece</span>';
+    }
+  }
+
+  setLive(t: LiveTelemetry): void {
+    this.setGauge('v', `${fmt1(t.v)}<small> m/s</small>`, t.v);
+    this.setGauge('h', `${fmt1(t.h)}<small> m</small>`, t.h);
+    this.setGauge('ke', `${fmt0(t.ke)}<small> J</small>`, t.ke);
+    this.setGauge('pe', `${fmt0(t.pe)}<small> J</small>`, t.pe);
+    this.setGauge('N', `${fmt0(t.normalForce)}<small> N</small>`, t.normalForce);
+    this.setGauge('g', `${fmt1(t.gForce)}<small> g</small>`, t.gForce);
+    this.setGauge('a', `${fmt1(t.accel)}<small> m/s²</small>`, Math.abs(t.accel));
+    this.setGauge('air', `${fmt1(t.airtime)}<small> s</small>`, t.airtime);
+  }
+
+  // No symbolic/predict gate exists in the FRQ curriculum — kept as a no-op so
+  // the app's generic level-setup path (which may call it) stays valid.
+  mountGate(_node: HTMLElement | null): void {}
+
   setOpen(open: boolean): void {
     this.open = open;
-    this.el.dataset['open'] = String(open);
-    this.panel.setAttribute('aria-hidden', String(!open));
-    this.handleBtn.setAttribute('aria-expanded', String(open));
+    this.el.dataset['collapsed'] = String(!open);
+    this.chev.setAttribute('aria-expanded', String(open));
   }
 
   toggle(): void {
     this.setOpen(!this.open);
   }
 }
+
+const fmt1 = (x: number): string => (Math.round(x * 10) / 10).toFixed(1);
+const fmt0 = (x: number): string => String(Math.round(x));
+const signed = (x: number): string => (x >= 0 ? '+' : '') + fmt1(x);
