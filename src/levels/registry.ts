@@ -4,14 +4,14 @@ import { level02 } from './level02';
 import { level03 } from './level03';
 import { level04 } from './level04';
 import { level05 } from './level05';
-import { level06 } from './level06';
 import { sandbox } from './sandbox';
 
-// v4 FRQ curriculum: six AP Physics C free-response levels (level01..06)
-// followed by the free-build sandbox (id 9, kept). Same array shape the app and
-// tests depend on.
+// v5+ FRQ curriculum: five AP Physics C free-response levels (level01..05)
+// followed by the free-build sandbox (id 9, kept). L6 (Grand Circuit) was
+// removed 2026-05-28 — capstone was a debug-time-sink for the build budget;
+// file archived at projects/rollercoaster-game/archives/levels-v5-removed/.
 export const LEVELS: Level[] = [
-  level01, level02, level03, level04, level05, level06, sandbox,
+  level01, level02, level03, level04, level05, sandbox,
 ];
 
 export const getLevel = (id: number): Level =>

@@ -51,7 +51,8 @@ export type RideOutcome = 'cleared' | 'reached' | 'failed' | 'gate';
 
 export interface RideSummaryHooks {
   onNext: () => void;
-  onRetry: () => void;
+  onRideAgain: () => void;   // post-win "Ride again" — re-trigger testRide
+  onKeepBuilding: () => void; // post-fail "Keep building" — return to build mode, don't auto-ride
   onDismiss: () => void;
   hasNext: () => boolean;
 }
@@ -195,7 +196,8 @@ export class RideSummary {
     retry.append(rs);
     retry.addEventListener('click', () => {
       this.hide();
-      this.hooks.onRetry();
+      if (outcome === 'cleared') this.hooks.onRideAgain();
+      else this.hooks.onKeepBuilding();
     });
     actions.append(retry);
     this.card.append(actions);

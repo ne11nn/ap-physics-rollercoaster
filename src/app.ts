@@ -267,9 +267,14 @@ export class Game {
         const nxt = LEVELS[idx + 1];
         if (nxt) this.load(nxt);
       },
-      onRetry: () => {
+      onRideAgain: () => {
         this.audio.uiClick();
         if (this.mode !== 'RIDE') this.testRide();
+      },
+      onKeepBuilding: () => {
+        // Failed run: dismiss the dialog and stay in build mode. The user wants
+        // to tweak their knob/build, NOT re-run the same failing scenario.
+        this.audio.uiClick();
       },
       onDismiss: () => { this.audio.uiClick(); },
       hasNext: () => {
@@ -1076,6 +1081,10 @@ export class Game {
     this.audio.stopRolling();
     this.drawer.setMode('build');
     this.setCamMode('orbit'); // also clears the held flight camera
+    // Reframe to the establishing angle so the orbit cam doesn't inherit the
+    // chase rig's stale target (which left the view pointing straight up at the
+    // sky after the cart finished its run, esp. after a ballistic flight).
+    if (this.track) this.cameras.frame(this.track);
     this.dock.setRiding(false);
     this.syncSelection();
     // Bring the 3D drag-handle gizmo back for the next iteration of build.

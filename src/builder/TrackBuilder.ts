@@ -140,9 +140,24 @@ export class TrackBuilder {
   // Set a param on the FIRST locked piece of `kind` (Explore-mode cascade).
   // compile() reads each piece's `params`, so mutating it here makes a changed
   // given flow into the locked geometry on the next recompile.
+  // Also patches the matching characterization field so the in-world physics
+  // label (the floating "μ = 0.25,  L = 12 m" card etc.) tracks the slider —
+  // labels read characterization (not params), so without this they stayed
+  // stale on Explore/What-if changes. Mapping is: friction-zone (mu, length →
+  // L), precise-loop (radius → rho). Other piece kinds aren't currently
+  // explore-cascade targets.
   setLockedParam(kind: PieceKind, param: string, value: number): void {
     const p = this.pieces.find((pi) => pi.locked && pi.kind === kind);
-    if (p) p.params[param] = value;
+    if (!p) return;
+    p.params[param] = value;
+    const c = p.characterization;
+    if (!c) return;
+    if (c.kind === 'friction-zone' && kind === 'friction-zone') {
+      if (param === 'mu') c.mu = value;
+      else if (param === 'length') c.L = value;
+    } else if (c.kind === 'precise-loop' && kind === 'precise-loop') {
+      if (param === 'radius') c.rho = value;
+    }
   }
   setCharacterization(i: number, c: PhysicsCharacterization): void {
     const inst = this.pieces[i];

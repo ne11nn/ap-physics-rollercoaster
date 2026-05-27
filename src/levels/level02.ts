@@ -107,6 +107,12 @@ export const level02: Level = {
   requirements: [
     { kind: 'frq-solved' },
     { kind: 'complete-loop' },
+    // The loop-entry speed pins h to the FRQ-derived h_min window. v=√(2g·h_min)
+    // = √(2·9.8·15) = 17.15 m/s at h=15. Tolerance ±0.5 m/s admits h ∈ ~[14.13,
+    // 15.91] — the cart must enter at the predicted speed, so going higher (or
+    // lower than h_min, which would also fail complete-loop) doesn't trivially
+    // win. This is what turns the level from a half-plane into a window.
+    { kind: 'speed-at-gate', gateId: 'entry', target: 17.15, tolerance: 0.5 },
     { kind: 'reach-goal' },
   ],
   // Palette restored so the player can actually extend the track: a Straight to

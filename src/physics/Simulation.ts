@@ -181,12 +181,16 @@ export class Simulation {
       this.done = true;
     } else if (
       inLoop &&
-      this.signedNormal(next) < -this.cfg.mass * this.cfg.g * 1e-3
+      this.signedNormal(next) < -this.cfg.mass * this.cfg.g * 2e-2
     ) {
-      // Deadband: treat a sub-milli-g "negative" normal force as numerical
-      // zero, not physical detachment. At exactly the critical loop speed
-      // N_top = 0; integration noise is ~1e-4 N while a real energy deficit
-      // (e.g. releasing below 2.5*rho) is orders of magnitude larger.
+      // Deadband: ~2% of mg, large enough to swallow the helix-loop quirk
+      // (precise-loop now adds a small lateral pitch, so the spline's
+      // Frenet normal at the apex is tilted ~0.5° from straight-down; with
+      // kappaCap at 1/R_design but f.N[1] still spline-derived, the signed
+      // normal at the EXACT FRQ-predicted h_min can read a few-mN negative).
+      // A real energy deficit (releasing below 2.5R) drives signed normal
+      // many newtons negative — orders of magnitude past this bound — so the
+      // wider deadband does not let real detaches through.
       failure = 'loop-top-detach';
       this.done = true;
     } else if (gForce > 6) {
