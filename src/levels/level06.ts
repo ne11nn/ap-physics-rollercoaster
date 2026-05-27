@@ -87,8 +87,11 @@ export const level06: Level = {
       { sym: 'g', label: 'gravity', unit: 'm/s^2', value: 9.8, range: [9, 10], editable: false },
       // Non-editable: part (d)'s answer is expressed in terms of the prior
       // result v_out, so the symbolic sampler must include it as a usable token.
-      // Range kept high enough that 2H/g and the product stay sane; value is the
-      // representative friction-patch exit speed (≈ v_out at the given values).
+      // value is the part-(c) result at the BUILD value x≈0.6 (not the slider
+      // default 0.45, which sits below x_min and never solves): v_out =
+      // √(0.6²·1000 − 2·0.25·9.8·10) = √311 ≈ 17.6 m/s. The range covers v_out
+      // across the slider's solvable x window so the symbolic sampler stays
+      // finite on every draw.
       { sym: 'v_out', label: 'speed leaving the friction patch (your part-c result)', unit: 'm/s', value: 17.6, range: [12, 24], editable: false },
     ],
     freeVar: 'x',

@@ -11,7 +11,7 @@ import type { Level } from './types';
 // Key physics: the launch speed is NOT free — the cart earns it by falling from
 // the release height y0 (top of track, fixed) to the lip at H. So:
 //   (a) fall time             t  = sqrt(2H/g)
-//   (b) speed NEEDED for range D  v0 = D/t = D*sqrt(g/2H)
+//   (b) speed NEEDED for range D  v0 = D/t = D*sqrt(g/(2H))
 //   (c) speed AVAILABLE from drop v0 = sqrt(2g(y0 - H))
 //   (d) needed = available  =>   D = 2*sqrt(H(y0 - H))     (g cancels)
 // The release is fixed at y0 = 26 m above the pad (start.pos.y). One clean
@@ -26,7 +26,10 @@ export const level01: Level = {
     'the lip height $H$ are locked together by one relationship.',
   g: 9.8, mass: 1, mu: 0, drag: 0,
   start: { pos: [0, 26, 0], heading: [1, 0, 0], v0: 0 },
-  goal: { pos: [62, 0, 0], radius: 2.5, description: 'Land the cart on the catch pad across the gap.' },
+  // Catch pad radius (visual). Mirrors the launch-ramp's catchRadius so what the
+  // player sees IS what counts. Tightened 2.5 -> 1.0 m so a 2 m short/long miss
+  // can no longer cheat a win — the player has to actually solve for H and D.
+  goal: { pos: [62, 0, 0], radius: 1.0, description: 'Land the cart on the catch pad across the gap.' },
   frq: {
     scenario:
       'The cart is released from rest at the top of the track, a height $y_0$ above ' +
@@ -49,7 +52,7 @@ export const level01: Level = {
       { id: 'b', kind: 'symbolic', points: 3,
         prompt: 'What launch speed $v_0$ would the cart NEED to cover the horizontal gap $D$ in that time?',
         canonical: (e) => e.D! * Math.sqrt(e.g! / (2 * e.H!)), sampleHint: 'in terms of D, H, g',
-        solution: 'Horizontal at constant speed: $D = v_0 t \\Rightarrow v_0 = D/t = D\\sqrt{g/2H}$.' },
+        solution: 'Horizontal at constant speed: $D = v_0 t \\Rightarrow v_0 = D/t = D\\sqrt{g/(2H)}$.' },
       { id: 'c', kind: 'symbolic', points: 3,
         prompt: 'The cart earns its speed by falling. Released from rest at $y_0$ and reaching the lip at $H$, what launch speed $v_0$ does it actually HAVE?',
         canonical: (e) => Math.sqrt(2 * e.g! * (e.y0! - e.H!)), sampleHint: 'in terms of g, y0, H',
@@ -57,14 +60,17 @@ export const level01: Level = {
       { id: 'd', kind: 'symbolic', points: 5,
         prompt: 'For a successful landing, what relationship must the gap $D$ satisfy? Give $D$ in terms of $H$ and $y_0$.',
         canonical: (e) => 2 * Math.sqrt(e.H! * (e.y0! - e.H!)), sampleHint: 'D in terms of H, y0',
-        solution: 'Set $D\\sqrt{g/2H}=\\sqrt{2g(y_0-H)}$, square, and the $g$ cancels: $D^2 = 4H(y_0-H) \\Rightarrow D = 2\\sqrt{H(y_0-H)}$.' },
+        solution: 'Set $D\\sqrt{g/(2H)}=\\sqrt{2g(y_0-H)}$, square, and the $g$ cancels: $D^2 = 4H(y_0-H) \\Rightarrow D = 2\\sqrt{H(y_0-H)}$.' },
     ],
   },
   fixedPost: [
     {
       kind: 'launch-ramp',
       params: { length: 6, grade: 0 },
-      characterization: { kind: 'launch-ramp', rampDeg: 0, catchPos: [62, 0, 0], catchRadius: 2.5 },
+      // catchRadius: actual landing tolerance for clear-gap. 2.5 m was too loose
+      // (a 2 m short landing still won); 1.0 m punishes a missed derivation while
+      // leaving enough slack for normal integrator drift on the reference build.
+      characterization: { kind: 'launch-ramp', rampDeg: 0, catchPos: [62, 0, 0], catchRadius: 1.0 },
     },
   ],
   requirements: [

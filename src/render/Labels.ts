@@ -23,10 +23,12 @@ export class PrimitiveLabels {
 
     // First pass: collect the anchor + content for every labelled piece.
     // A piece is labelled if it carries a characterization (the usual case) OR
-    // it's a locked preset (so the player can see at a glance which segments
-    // are pre-placed). Locked pieces get a "🔒 Preset" chip appended to
-    // whatever their characterization would normally render; locked pieces
-    // without a characterization render the chip alone.
+    // it's a locked preset with no characterization (so the player can see at
+    // a glance which segments are pre-placed). The "🔒 Preset" chip is shown
+    // ONLY on locked pieces that have no characterization — pieces that already
+    // display an equation label are visually identified by the blue locked-rail
+    // tint, so adding a chip on top clutters the scene on levels with several
+    // locked pieces.
     type Card = { pos: [number, number, number]; html: string; cls: string };
     const cards: Card[] = [];
     let prevS = 0;
@@ -50,14 +52,14 @@ export class PrimitiveLabels {
       // no rail to tint) so we don't drop a floating chip with nothing
       // beneath it.
       if (!hasChar && s1 - s0 < 0.5) continue;
-      const sMid = (s0 + s1) / 2;
-      const p = track.positionAt(Math.min(sMid, track.length));
+      // Pin the launch-ramp label to the START of the ramp piece (s0) so it
+      // floats over the ramp entry, not over the launch-lip / catch-pad end.
+      const sAnchor = inst.kind === 'launch-ramp' ? s0 : (s0 + s1) / 2;
+      const p = track.positionAt(Math.min(sAnchor, track.length));
       const base = hasChar ? cardContent(inst) : { html: '', cls: 'rc-idcard rc-idcard--name' };
-      const html = isLocked
-        ? base.html
-          ? `${base.html}<div class="rc-idcard__row">${presetChip}</div>`
-          : presetChip
-        : base.html;
+      // Show the preset chip only on locked pieces without a characterization;
+      // pieces with an equation label are already identified by their rail tint.
+      const html = isLocked && !hasChar ? presetChip : base.html;
       const cls = isLocked && !hasChar ? 'rc-idcard rc-idcard--preset' : base.cls;
       cards.push({ pos: [p[0], p[1], p[2]], html, cls });
     }

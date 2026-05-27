@@ -16,7 +16,7 @@ import type { Level } from './types';
 // v_entry^2 = 2gh => felt g N/mg = 1 + 2h/R (f). For R=6: h_min = 15 m,
 // v_entry(h=16) ~ 17.7, felt-g at bottom ~ 6.3.
 //
-// Tower model: the tower defaults to 9 m (BELOW h_min=15), so the loop does NOT
+// Tower model: the tower defaults to 13 m (BELOW h_min=15), so the loop does NOT
 // complete until the student derives h_min and raises the tower. The locked
 // descent slope's drop tracks the tower height (app cascade on the `h` given) so
 // the loop stays at base level. The confirm reads the loop-entry speed against
@@ -30,7 +30,7 @@ export const level02: Level = {
     'Energy conservation turns that speed floor into a release-height floor, ' +
     '$h_{min}=2.5R$ — set the launch tower to it.',
   g: 9.8, mass: 1, mu: 0, drag: 0,
-  // Start Y = the tower's default height (9 m, below h_min=15 so the loop fails
+  // Start Y = the tower's default height (13 m, below h_min=15 so the loop fails
   // until the student raises it). The app seeds the builder start height + the
   // locked descent's drop from the `h` given's default on load.
   start: { pos: [0, 13, 0], heading: [1, 0, 0], v0: 0 },

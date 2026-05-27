@@ -45,6 +45,38 @@ const MAX_FRAME = 0.05;
 
 type Mode = 'BUILD' | 'RIDE';
 
+// Bug C: progress persistence. Versioned key so future format bumps don't collide.
+const PROGRESS_KEY = 'rc-progress-v5';
+type Progress = { completed: number[] };
+
+function loadProgress(): Progress {
+  try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'completed' in parsed &&
+        Array.isArray((parsed as Progress).completed)
+      ) {
+        return parsed as Progress;
+      }
+    }
+  } catch {
+    // localStorage unavailable or JSON corrupt — fall back to empty
+  }
+  return { completed: [] };
+}
+
+function saveProgress(p: Progress): void {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
+  } catch {
+    // localStorage unavailable — ignore
+  }
+}
+
 export class Game {
   private scene: Scene;
   private cameras: Cameras;
@@ -74,6 +106,8 @@ export class Game {
   private peakHeight = 0;
   private airtime = 0;
   private rideTime = 0;
+  // Progress persistence (Bug C).
+  private progress: Progress = loadProgress();
   // Ballistic launch flight: after the cart leaves a launch ramp the sim hands
   // back the whole projectile arc at once; these animate the cart along it (with
   // a held side-on camera) before the run resolves, so the player SEES it fly.
@@ -420,7 +454,10 @@ export class Game {
     for (const lv of LEVELS) {
       const o = document.createElement('option');
       o.value = String(lv.id);
-      o.textContent = lv.title;
+      // Bug C: mark completed levels in the dropdown with a check prefix.
+      const done = this.progress.completed.includes(lv.id);
+      o.textContent = done ? `✓ ${lv.title}` : lv.title;
+      if (done) o.dataset['completed'] = 'true';
       this.levelSelect.append(o);
     }
     this.levelSelect.addEventListener('change', () => {
@@ -429,6 +466,17 @@ export class Game {
     });
     chip.append(this.levelLv, this.levelSelect);
     return chip;
+  }
+
+  // Bug C: update a single option in the level dropdown to show it as complete.
+  private markLevelComplete(id: number): void {
+    const opt = Array.from(this.levelSelect.options).find(
+      (o) => Number(o.value) === id,
+    );
+    if (opt && !opt.dataset['completed']) {
+      opt.textContent = `✓ ${opt.textContent}`;
+      opt.dataset['completed'] = 'true';
+    }
   }
 
   // --- Camera modes -------------------------------------------------------
@@ -651,7 +699,10 @@ export class Game {
     } else {
       this.dims.hide();
     }
-    this.drawer.setBuildInfo({ distToGoal, trackLength, lipH, lipD, sel });
+    // Bug D (physics-lab-refactor): setBuildInfo now only uses trackLength and sel.
+    // The old fields distToGoal, lipH, lipD were removed from PhysicsDrawer on
+    // 2026-05-27 (they duplicated the FRQ Set & Confirm tab). Call site cleaned up.
+    this.drawer.setBuildInfo({ trackLength, sel });
     // Feed the FRQ Build tab the live geometry it compares against the derived
     // equation: release height above the goal level, launch-lip H/D, current
     // spring compression, and track length.
@@ -805,10 +856,15 @@ export class Game {
 
   // --- Ride ---------------------------------------------------------------
   private testRide(): void {
-    // Build levels (non-empty palette) need at least one player piece. Knob/tower
-    // levels ship a complete locked track and an empty palette, so they're always
-    // rideable — don't block them with the "add a piece" guard.
-    if (this.builder.count() === 0 && this.level.palette.length > 0) {
+    // v5 guard: only block when the level genuinely requires player-placed track
+    // to connect the start to the fixed back-half. Knob/tower levels (L2–L6) tune
+    // an editable FRQ given via a slider that ripples into the locked geometry,
+    // so the circuit is rideable with zero player pieces — regardless of whether
+    // the locked track lives in fixedPre or fixedPost. L1 has only display-only
+    // givens (the lip height is read from the BUILD itself), so it must retain
+    // the guard. Marker: `editable: true` on any given ⇒ knob-driven ⇒ skip.
+    const hasEditableKnob = this.level.frq?.givens.some((g) => g.editable) ?? false;
+    if (this.builder.count() === 0 && !hasEditableKnob) {
       this.objective.setStatus(
         'Add at least one track piece first — a Slope angled downhill is the usual start.',
         'info',
@@ -1190,6 +1246,12 @@ export class Game {
       const msg = `Every requirement met. Energy lost to heat: ${this.sim.state.eThermal.toFixed(0)} J.`;
       this.objective.setStatus(`Cleared! ${msg}`, 'ok');
       this.audio.levelCleared();
+      // Bug C: persist the completed level id (deduped) to localStorage.
+      if (!this.progress.completed.includes(this.level.id)) {
+        this.progress.completed.push(this.level.id);
+        saveProgress(this.progress);
+        this.markLevelComplete(this.level.id);
+      }
       const outcome: RideOutcome = 'cleared';
       this.summary.show(
         outcome,
@@ -1322,6 +1384,27 @@ export class Game {
     this.last = t;
     if (this.flying) {
       this.stepFlight(dt);
+      // Bug B fix: keep the energy bar live during ballistic flight. The sim's
+      // eThermal is frozen at the last on-track frame (no friction in the air).
+      // KE and PE continue to trade as the cart arcs; derive them from the
+      // flight position and velocity interpolated from the sample array.
+      if (this.sim && this.flightSamples.length >= 2) {
+        const u = this.flightDur > 0 ? this.flightT / this.flightDur : 1;
+        const pos = this.flightPosAt(u);
+        // Velocity from adjacent samples: v ≈ Δpos / Δt (samples at ~60/s).
+        const uNext = Math.min(1, u + 1 / (this.flightSamples.length - 1));
+        const posNext = this.flightPosAt(uNext);
+        const sampleDt = this.flightDur / Math.max(1, this.flightSamples.length - 1);
+        const vx = (posNext[0] - pos[0]) / sampleDt;
+        const vy = (posNext[1] - pos[1]) / sampleDt;
+        const vz = (posNext[2] - pos[2]) / sampleDt;
+        const speed2 = vx * vx + vy * vy + vz * vz;
+        const cfg = this.sim.cfg;
+        const flightKE = 0.5 * cfg.mass * speed2;
+        const flightPE = cfg.mass * cfg.g * pos[1];
+        const flightThermal = this.sim.state.eThermal; // frozen at last on-track value
+        this.drawer.bar.update({ ke: flightKE, pe: flightPE, thermal: flightThermal, total: flightKE + flightPE + flightThermal });
+      }
     } else if (this.mode === 'RIDE' && !this.finished && this.sim && this.track) {
       this.acc += dt;
       let n = 0;

@@ -2,13 +2,13 @@ import { EnergyBar } from './EnergyBar';
 import './v2.css';
 
 // Bottom-left Physics Lab card (Quiet Paper, "Gauge Rows"), collapsible — the
-// quantitative hub. It is mode-aware: while BUILDING it shows the build geometry
-// the player needs (distance to the target, track length, launch-lip height/gap,
-// and the selected piece's horizontal/vertical displacement); while RIDING it
-// streams the two live readouts the player actually steers by (speed and rider
-// g-force) above the stacked energy-budget bar. Brian cut the other live rows
-// on 2026-05-26 — the mid-ride bar was overloaded. Self-contained DOM, styled
-// by v2.css.
+// quantitative hub. It is mode-aware: while BUILDING it shows track information
+// (track length and the selected piece's displacement); while RIDING it streams
+// the two live readouts the player actually steers by (speed and rider g-force)
+// above the stacked energy-budget bar. Brian cut the other live rows on
+// 2026-05-26 — the mid-ride bar was overloaded. Brian cut the duplicate build
+// rows (distToGoal, lipH, lipD) on 2026-05-27 — they duplicated the FRQ Set &
+// Confirm tab. Self-contained DOM, styled by v2.css.
 
 const SVG = 'http://www.w3.org/2000/svg';
 function svg(d: string, sw = '2.2'): SVGSVGElement {
@@ -29,14 +29,20 @@ const IC_BEAKER =
   '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>';
 const IC_CHEVRON = '<path d="M6 9l6 6 6-6"/>';
 
-// Build-mode geometry. lipH/lipD are null on non-launch levels (the rows hide);
-// sel is null when nothing is selected.
+// Build-mode geometry — track information only. Refactored 2026-05-27:
+// distToGoal, lipH, lipD were removed because they duplicate the FRQ Set &
+// Confirm tab. sel is null when nothing is selected.
+//
+// NOTE TO APP AGENT (app.ts call-site): setBuildInfo now only uses
+// { trackLength, sel }. The old fields { distToGoal, lipH, lipD } are accepted
+// but ignored so TypeScript stays green until you clean up the call site.
 export interface BuildInfo {
-  distToGoal: number;
   trackLength: number;
-  lipH: number | null;
-  lipD: number | null;
   sel: { dx: number; dy: number; len: number } | null;
+  // Ignored legacy fields — safe to remove from the call site in app.ts.
+  distToGoal?: number;
+  lipH?: number | null;
+  lipD?: number | null;
 }
 
 // Ride-mode live telemetry (one frame). Only the two readouts the live HUD
@@ -62,13 +68,8 @@ export class PhysicsDrawer {
   private chev: HTMLButtonElement;
   private buildHost: HTMLElement;
   private liveHost: HTMLElement;
-  // build rows
-  private bDist: HTMLElement;
+  // build rows (track information only — distToGoal/lipH/lipD removed 2026-05-27)
   private bLen: HTMLElement;
-  private bLipRow: HTMLElement;
-  private bLipH: HTMLElement;
-  private bGapRow: HTMLElement;
-  private bGapD: HTMLElement;
   private bSel: HTMLElement;
   // live gauge rows
   private gv: Record<string, GaugeRow> = {};
@@ -110,19 +111,15 @@ export class PhysicsDrawer {
     const body = document.createElement('div');
     body.className = 'rc-card__body';
 
-    // Build block: geometry rows the player needs while laying track.
+    // Build block: track information only (distToGoal/lipH/lipD removed 2026-05-27
+    // — they duplicated the FRQ Set & Confirm tab).
     this.buildHost = document.createElement('div');
     this.buildHost.className = 'rc-lab__build';
     const bSec = document.createElement('div');
     bSec.className = 'rc-lab__sec';
-    bSec.textContent = 'Build';
+    bSec.textContent = 'Track info';
     this.buildHost.append(bSec);
-    this.bDist = this.geoRow('Dist to target');
     this.bLen = this.geoRow('Track length');
-    this.bLipH = this.geoRow('Launch lip H');
-    this.bLipRow = this.bLipH.closest('.rc-lab__grow') as HTMLElement;
-    this.bGapD = this.geoRow('Gap to pad D');
-    this.bGapRow = this.bGapD.closest('.rc-lab__grow') as HTMLElement;
     this.bSel = this.geoRow('Selected Δ');
 
     // Live block: gauge rows + energy bar (ride only).
@@ -203,15 +200,7 @@ export class PhysicsDrawer {
   }
 
   setBuildInfo(info: BuildInfo): void {
-    this.bDist.innerHTML = `${fmt1(info.distToGoal)}<small> m</small>`;
     this.bLen.innerHTML = `${fmt1(info.trackLength)}<small> m</small>`;
-    const launch = info.lipH != null && info.lipD != null;
-    this.bLipRow.hidden = !launch;
-    this.bGapRow.hidden = !launch;
-    if (launch) {
-      this.bLipH.innerHTML = `${fmt1(info.lipH!)}<small> m</small>`;
-      this.bGapD.innerHTML = `${fmt1(info.lipD!)}<small> m</small>`;
-    }
     if (info.sel) {
       const { dx, dy, len } = info.sel;
       this.bSel.innerHTML =

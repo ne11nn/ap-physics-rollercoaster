@@ -319,6 +319,8 @@
   background-position: right 2px center;
 }
 .rc-levelchip__select:focus-visible { outline: 3px solid var(--rc-accent); outline-offset: 3px; }
+/* Bug C: completed-level option tinted green in the dropdown */
+.rc-levelchip__select option[data-completed="true"] { color: var(--rc-ok); }
 
 /* ---- objectives progress meter ---- */
 .rc-obj__meter { display: flex; gap: 4px; }
@@ -358,25 +360,13 @@
 .rc-stat__v small { font-size: 11px; color: var(--rc-muted); font-weight: 600; }
 .rc-stat--accent .rc-stat__v { color: var(--rc-accent); }
 
-/* ---- physics-lab build readouts (geometry rows, shown while building) ---- */
+/* ---- physics-lab build readouts (track-info rows, shown while building) ---- */
+/* .rc-lab__brow/.rc-lab__bk/.rc-lab__bv/.rc-lab__bsub removed 2026-05-27 —
+   legacy selectors that matched the old DOM structure; PhysicsDrawer now uses
+   rc-lab__grow/rc-lab__gtop/rc-lab__gk/rc-lab__gv for all rows. */
 .rc-lab__build { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .rc-lab__build[hidden], .rc-lab__live[hidden] { display: none; }
 .rc-lab__live { display: flex; flex-direction: column; }
-.rc-lab__brow {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  background: var(--rc-paper2); border: 1px solid var(--rc-line);
-  border-radius: 7px; padding: 5px 9px;
-}
-.rc-lab__brow[hidden] { display: none; }
-.rc-lab__bk {
-  font: 700 8.5px/1 var(--rc-font-mono); letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--rc-muted); flex: 0 0 auto;
-}
-.rc-lab__bv {
-  font: 700 13px/1.05 var(--rc-font-mono); color: var(--rc-ink); text-align: right;
-}
-.rc-lab__bv small { font-size: 10px; color: var(--rc-muted); font-weight: 600; }
-.rc-lab__bsub { font: 600 11px/1 var(--rc-font-mono); color: var(--rc-muted); }
 
 /* Neutralise the legacy global .energybar card (styles.css) inside the lab —
    it absolutely-positioned a dark blurred panel. Here the lab card is the
@@ -1861,7 +1851,10 @@
   transition: box-shadow 140ms var(--rc-ease), background-color 140ms var(--rc-ease); }
 .rc-frq__input::placeholder { color: var(--rc-muted); }
 .rc-frq__input:hover { background: #ffffff; }
-.rc-frq__input:focus { outline: none; background: #ffffff; box-shadow: var(--rc-shadow-coral); }
+/* Use outline (not box-shadow) for the active ring so it is never clipped by an
+   overflow:hidden ancestor — box-shadow clips at the scroll container boundary,
+   leaving the bottom edge visually cut off. */
+.rc-frq__input:focus { outline: 3px solid var(--rc-accent); outline-offset: 2px; background: #ffffff; }
 .rc-frq__input:focus-visible { outline: 3px solid var(--rc-accent); outline-offset: 2px; }
 .rc-frq__field--unit .rc-frq__input { padding-right: 42px; }
 .rc-frq__unit { position: absolute; right: 13px; font: 700 13px/1 var(--rc-font-mono);

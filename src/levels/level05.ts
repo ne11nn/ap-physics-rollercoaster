@@ -36,11 +36,15 @@ export const level05: Level = {
       'steepness $\\sin\\theta = s$ against a quadratic drag force $F = b V^2$ that ' +
       'opposes its motion. You set the steepness $s$. Take $x$ as distance along ' +
       'the slope from release. Express algebraic answers in terms of $b$, $V$, $m$, ' +
-      '$g$, $s$, and $x$ as needed.',
+      '$g$, $s$, $x$, and $v_{target}$ as needed.',
     givens: [
       { sym: 's', label: 'slope steepness sin θ', unit: '', value: 0.5, range: [0.15, 0.5], editable: true, variable: true },
       { sym: 'b', label: 'drag coefficient', unit: 'N·s²/m²', value: 0.05, range: [0.03, 0.1], editable: true },
-      { sym: 'vt', label: 'target terminal speed', unit: 'm/s', value: 7.0, range: [7, 7], editable: false },
+      // Non-editable: part (f) carries v_target in the answer, so the symbolic
+      // sampler needs a non-degenerate range — otherwise numerical substitutions
+      // like 49·b/(mg) would also grade as equivalent at v_target=7. value =
+      // the required arrival speed used in the numeric check.
+      { sym: 'v_target', label: 'required terminal speed', unit: 'm/s', value: 7.0, range: [5, 9], editable: false },
       { sym: 'm', label: 'cart mass', unit: 'kg', value: 1, range: [0.5, 2], editable: false },
       { sym: 'g', label: 'gravity', unit: 'm/s^2', value: 9.8, range: [9, 10], editable: false },
       // Non-editable: parts (a)/(b) carry V in the answer, so the symbolic sampler
@@ -70,9 +74,9 @@ export const level05: Level = {
         canonical: (e) => (e.m! / (2 * e.b!)) * Math.log(1 / (1 - 0.99 * 0.99)),
         solution: 'Set $0.99^2 = 1 - e^{-2bx/m}$: $e^{-2bx/m} = 0.0199$, so $x = \\frac{m}{2b}\\ln\\frac{1}{0.0199} = L(3.92) \\approx 39.2$ m.' },
       { id: 'f', kind: 'symbolic', points: 3,
-        prompt: 'The speed gate at the descent base requires a terminal speed of $v_{target} = 7.0$ m/s. Derive the slope steepness $s$ that produces this, in terms of $v_{target}$, $b$, $m$, and $g$.',
-        canonical: (e) => (e.vt! * e.vt! * e.b!) / (e.m! * e.g!), sampleHint: 'in terms of vt, b, m, g',
-        solution: 'Rearrange (b): $v_{term}^2 = mgs/b \\Rightarrow s = b\\,v_{target}^2/(mg) = 0.05\\cdot49/(1\\cdot9.8) = 0.25$.' },
+        prompt: 'The arrival check at the foot of the descent requires the cart to reach the goal at $v_{target} = 7.0$ m/s. Since the descent is long enough for the cart to settle to its terminal speed, derive the slope steepness $s$ that makes $v_{term} = v_{target}$, in terms of $v_{target}$, $b$, $m$, and $g$.',
+        canonical: (e) => (e.v_target! * e.v_target! * e.b!) / (e.m! * e.g!), sampleHint: 'in terms of v_target, b, m, g',
+        solution: 'Set $v_{term} = v_{target}$ and rearrange (b): $v_{target}^2 = mgs/b \\Rightarrow s = b\\,v_{target}^2/(mg) = 0.05\\cdot49/(1\\cdot9.8) = 0.25$.' },
     ],
     // Confirm terminal velocity: the cart settles toward v_term over the long
     // descent. Back-compute actual s from the measured release height (h) so the

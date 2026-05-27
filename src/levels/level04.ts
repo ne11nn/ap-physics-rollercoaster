@@ -53,7 +53,7 @@ export const level04: Level = {
         canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!), sampleHint: 'in terms of x, k, m',
         solution: 'All the stored elastic PE becomes kinetic energy: $\\tfrac12 k x^2 = \\tfrac12 m v^2 \\Rightarrow v = x\\sqrt{k/m}$.' },
       { id: 'b', kind: 'symbolic', points: 4,
-        prompt: 'Model the cart on the spring as a simple harmonic oscillator. Derive the period $T$ and the speed the cart has when it leaves the spring.',
+        prompt: 'Model the cart on the spring as a simple harmonic oscillator. Submit the period $T$ in terms of $m$ and $k$. (The worked solution will also use SHM to recover the launch speed from part (a).)',
         canonical: (e) => 2 * Math.PI * Math.sqrt(e.m! / e.k!), sampleHint: 'period T, in terms of m, k',
         solution: 'For a mass on a spring $T = 2\\pi/\\omega = 2\\pi\\sqrt{m/k}$. Releasing from full compression $x$ (amplitude $A=x$), the cart leaves at equilibrium where SHM speed is maximum: $v_{\\max}=A\\omega = x\\sqrt{k/m}$ — identical to (a).' },
       { id: 'c', kind: 'symbolic', points: 4,
@@ -85,7 +85,12 @@ export const level04: Level = {
       params: { compression: 0.2 },
       characterization: { kind: 'spring-launcher', k: 800, xMax: 1 },
     },
-    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'launch', targetV: 5.66, tolerance: 0.6 } },
+    // targetV reflects the speed at x_min ≈ 0.271 m, the value the FRQ guides
+    // the student to derive (v0 = x_min·√(k/m) = √(2gh) ≈ 7.67 m/s). The launch
+    // gate's confirm uses canonical(env) against the LIVE x, not this stored
+    // targetV, so this value is metadata only — but keep it consistent with the
+    // run-out gate so the level's intent is unambiguous.
+    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'launch', targetV: 7.67, tolerance: 0.6 } },
   ],
   fixedPost: [
     // Locked apex of exactly height h above launch level — the real barrier the

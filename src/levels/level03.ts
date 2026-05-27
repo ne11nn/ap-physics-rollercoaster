@@ -71,7 +71,7 @@ export const level03: Level = {
         canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), sampleHint: 'in terms of g, h, mu, L',
         solution: '$\\tfrac12 m v_f^2 = mgh-\\mu m g L\\Rightarrow v_f=\\sqrt{2g\\,(h-\\mu L)}$. The mass cancels.' },
       { id: 'd', kind: 'symbolic', points: 5,
-        prompt: 'For the cart to arrive at exactly $v_g$, derive the required tower height $h$.',
+        prompt: 'For the cart to arrive at exactly $v_g$, derive the required tower height $h$, in terms of $\\mu$, $L$, $v_g$, $g$.',
         canonical: (e) => e.mu! * e.L! + (e.vg! * e.vg!) / (2 * e.g!), sampleHint: 'in terms of mu, L, vg, g',
         solution: 'Set $\\sqrt{2g(h-\\mu L)}=v_g$, square: $2g(h-\\mu L)=v_g^2$, so $h=\\mu L + \\dfrac{v_g^{2}}{2g}$.' },
       { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.2,
