@@ -53,7 +53,7 @@ export const level04: Level = {
         canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!), sampleHint: 'in terms of x, k, m',
         solution: 'All the stored elastic PE becomes kinetic energy: $\\tfrac12 k x^2 = \\tfrac12 m v^2 \\Rightarrow v = x\\sqrt{k/m}$.' },
       { id: 'b', kind: 'symbolic', points: 4,
-        prompt: 'Treat the cart-on-spring as SHM with $\\omega=\\sqrt{k/m}$. Find the period $T$, then argue the launch speed equals the SHM maximum speed and matches part (a).',
+        prompt: 'Model the cart on the spring as a simple harmonic oscillator. Derive the period $T$ and the speed the cart has when it leaves the spring.',
         canonical: (e) => 2 * Math.PI * Math.sqrt(e.m! / e.k!), sampleHint: 'period T, in terms of m, k',
         solution: 'For a mass on a spring $T = 2\\pi/\\omega = 2\\pi\\sqrt{m/k}$. Releasing from full compression $x$ (amplitude $A=x$), the cart leaves at equilibrium where SHM speed is maximum: $v_{\\max}=A\\omega = x\\sqrt{k/m}$ — identical to (a).' },
       { id: 'c', kind: 'symbolic', points: 4,
@@ -61,7 +61,7 @@ export const level04: Level = {
         canonical: (e) => Math.sqrt(2 * e.g! * e.h!), sampleHint: 'in terms of g, h',
         solution: 'Energy from launch to the apex: $\\tfrac12 m v_{\\min}^2 = m g h \\Rightarrow v_{\\min}=\\sqrt{2 g h}$ (it reaches the crest with zero speed).' },
       { id: 'd', kind: 'symbolic', points: 3,
-        prompt: 'Combine (a) and (c) to find the minimum compression $x_{\\min}$ that just clears the apex, in terms of $g$, $h$, $m$, and $k$.',
+        prompt: 'Find the minimum compression $x_{\\min}$ that just clears the apex, in terms of $g$, $h$, $m$, and $k$.',
         canonical: (e) => Math.sqrt(2 * e.g! * e.h! * e.m! / e.k!), sampleHint: 'in terms of g, h, m, k',
         solution: 'Set the speed it HAS equal to the speed it NEEDS: $x_{\\min}\\sqrt{k/m} = \\sqrt{2 g h}$, so $x_{\\min} = \\sqrt{2 g h\\, m/k}$.' },
       { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.02,
@@ -92,13 +92,18 @@ export const level04: Level = {
     // launch must clear.
     { kind: 'straight', params: { length: 8 } },
     { kind: 'hill', params: { height: 3, width: 28 } },
+    // Speed sensor right after the hill: frictionless track at launch level, so
+    // v here = v_launch. Placed before the final straight so the gate fires
+    // well before goal-proximity breaks the simulation.
+    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'run-out', targetV: 7.67, tolerance: 0.3 } },
     { kind: 'straight', params: { length: 10 } },
   ],
   requirements: [
     { kind: 'frq-solved' },
+    { kind: 'speed-at-gate', gateId: 'run-out', target: 7.67, tolerance: 0.3 },
     { kind: 'reach-goal' },
   ],
-  palette: [],
+  palette: ['straight', 'hill'],
   hint:
     'Part (e) gives the floor: $x_{\\min}=\\sqrt{2gh\\,m/k}\\approx 0.27$ m just clears ' +
     'the apex. Set the spring above it — too weak and the cart stalls on the hill ' +

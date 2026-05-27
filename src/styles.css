@@ -42,16 +42,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
 .energybar-legend i { display: inline-block; width: 10px; height: 10px;
   border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
-.energygraph {
-  position: absolute; right: 24px; top: 24px; width: 360px;
-  background: var(--panel); border: 1px solid var(--stroke); border-radius: 14px;
-  padding: 10px; backdrop-filter: blur(8px);
-}
-.energygraph .u-title { color: var(--ink); font-size: 12px; }
-
 .readouts {
-  position: absolute; right: 24px; top: 232px; width: 360px;
-  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+  position: absolute; right: 24px; top: 24px; width: 220px;
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
   background: var(--panel); border: 1px solid var(--stroke); border-radius: 14px;
   padding: 12px; backdrop-filter: blur(8px);
 }

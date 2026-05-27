@@ -22,18 +22,44 @@ export class PrimitiveLabels {
     this.dispose();
 
     // First pass: collect the anchor + content for every labelled piece.
+    // A piece is labelled if it carries a characterization (the usual case) OR
+    // it's a locked preset (so the player can see at a glance which segments
+    // are pre-placed). Locked pieces get a "🔒 Preset" chip appended to
+    // whatever their characterization would normally render; locked pieces
+    // without a characterization render the chip alone.
     type Card = { pos: [number, number, number]; html: string; cls: string };
     const cards: Card[] = [];
     let prevS = 0;
+    const presetChip =
+      '<span class="rc-idcard__name rc-idcard__name--preset">🔒 Preset</span>';
     for (let i = 0; i < compiled.pieceArcEnds.length; i++) {
       const s1 = compiled.pieceArcEnds[i]!;
       const s0 = prevS;
       prevS = s1;
       const inst = pieces[i];
-      if (!inst?.characterization) continue;
+      if (!inst) continue;
+      const hasChar = !!inst.characterization;
+      const isLocked = !!inst.locked;
+      if (!hasChar && !isLocked) continue;
+      // Skip start / goal endcaps — they're zero-length markers with no
+      // physics card to show. Spring-launcher and speed-gate are ALSO
+      // zero-length markers but DO carry a characterization, so they keep
+      // their card here.
+      if (inst.kind === 'start' || inst.kind === 'goal') continue;
+      // Skip locked-but-empty zero-length pieces (no characterization AND
+      // no rail to tint) so we don't drop a floating chip with nothing
+      // beneath it.
+      if (!hasChar && s1 - s0 < 0.5) continue;
       const sMid = (s0 + s1) / 2;
       const p = track.positionAt(Math.min(sMid, track.length));
-      cards.push({ pos: [p[0], p[1], p[2]], ...cardContent(inst) });
+      const base = hasChar ? cardContent(inst) : { html: '', cls: 'rc-idcard rc-idcard--name' };
+      const html = isLocked
+        ? base.html
+          ? `${base.html}<div class="rc-idcard__row">${presetChip}</div>`
+          : presetChip
+        : base.html;
+      const cls = isLocked && !hasChar ? 'rc-idcard rc-idcard--preset' : base.cls;
+      cards.push({ pos: [p[0], p[1], p[2]], html, cls });
     }
 
     // Second pass: lane-stagger anchors that land close in screen-ish space

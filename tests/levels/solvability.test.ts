@@ -210,6 +210,12 @@ function objectiveMet(level: Level, o: Outcome): { ok: boolean; label: string } 
         label: `speed-at-gate ${r.gateId} (v=${v?.toFixed(2)} vs ${r.target}±${r.tolerance}, reached=${o.reached}, failure=${o.failure})`,
       };
     }
+    if (r.kind === 'final-velocity') {
+      return {
+        ok: o.reached && o.failure === null && Math.abs(o.finalV - r.target) <= r.tolerance,
+        label: `final-velocity (v=${o.finalV.toFixed(2)} vs ${r.target}±${r.tolerance}, reached=${o.reached}, failure=${o.failure})`,
+      };
+    }
   }
   return {
     ok: o.reached && o.failure === null,
@@ -237,17 +243,13 @@ const SOLUTIONS: Record<number, Spec[]> = {
   // 8.1 m so the cart leaves the patch at exactly v_g = 10 m/s and arrives at the
   // goal sensor on target.
   3: [{ kind: 'start', towerH: 8.1 }],
-  // L4 — Spring launcher. Set the spring compression to the scenario value so
-  // the launch confirm matches v = x√(k/m); the frictionless launch coasts
-  // through a dip + airtime hill (variety + airtime) to the goal.
-  // L4 — Spring launcher (locked apex). Set the spring compression above x_min ≈
-  // 0.27 m so the launch (v = x√(k/m)) clears the fixed apex hill and reaches the
-  // goal. 0.5 m clears with margin.
-  4: [{ kind: 'spring-launcher', params: { compression: 0.5 }, fixed: true }],
-  // L5 — Terminal velocity (steepness-knob model). Set the steepness s; the
-  // locked descent (drop derived from s over a fixed run) is long enough for the
-  // cart to settle to v_term = √(mgs/b), which the final-velocity confirm checks.
-  5: [{ kind: 'start', steepS: 0.5 }],
+  // L4 — Spring launcher (locked apex + run-out sensor). Set compression to x_min ≈
+  // 0.272 m (just above the analytical x_min=0.271 to clear the apex with margin);
+  // the run-out sensor at the goal requires v = 7.67 ± 0.3 m/s.
+  4: [{ kind: 'spring-launcher', params: { compression: 0.272 }, fixed: true }],
+  // L5 — Terminal velocity + binding gate. Steepness s=0.25 gives v_term = 7.0 m/s
+  // (= v_target), satisfying the base speed gate within tolerance 0.3 m/s.
+  5: [{ kind: 'start', steepS: 0.25 }],
   // L6 — Capstone circuit. Set the spring compression to the scenario value
   // (above x_min) so the launch confirm matches and the cart clears the loop
   // with margin, survives the friction patch, and launches off the ramp onto

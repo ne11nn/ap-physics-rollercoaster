@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Track3D } from '../physics/Track3D';
-import type { CompiledTrack } from '../builder/TrackBuilder';
+import type { CompiledTrack, PieceInstance } from '../builder/TrackBuilder';
 
 // A readable coaster track: a steel structural spine running down the centre,
 // two bright safety-orange running rails offset left/right along the track's
@@ -51,7 +51,11 @@ export class TrackMesh {
   private outlineMeshes: THREE.Mesh[] = [];
   private selectedIdx = -1;
 
-  constructor(track: Track3D, compiled: CompiledTrack | null = null) {
+  constructor(
+    track: Track3D,
+    compiled: CompiledTrack | null = null,
+    pieces: readonly PieceInstance[] = [],
+  ) {
     const segments = Math.max(220, Math.round(track.length * 4));
     const railGap = 0.62; // half-distance between the two running rails
 
@@ -135,10 +139,14 @@ export class TrackMesh {
 
     // Per-piece pickable + outline geometry. Built only when compiled metadata
     // is available — keeps unit tests / headless builds working without it.
-    if (compiled) this.buildPerPiece(track, compiled);
+    if (compiled) this.buildPerPiece(track, compiled, pieces);
   }
 
-  private buildPerPiece(track: Track3D, compiled: CompiledTrack): void {
+  private buildPerPiece(
+    track: Track3D,
+    compiled: CompiledTrack,
+    pieces: readonly PieceInstance[],
+  ): void {
     const pickMat = new THREE.MeshBasicMaterial({
       transparent: true,
       opacity: 0,
@@ -161,6 +169,21 @@ export class TrackMesh {
       toneMapped: false,
     });
     this.mats.push(outlineMat);
+
+    // Preset-piece rail tint: pieces flagged `locked: true` (level-shipped fixed
+    // pieces the player cannot edit) get a blue rail overlay so it's visually
+    // obvious which segments are pre-placed vs. the player's own work. The blue
+    // tubes sit at the rail position with a slightly larger radius than the
+    // default 0.075 orange rails, so they MASK the orange beneath, leaving only
+    // the rails (not ties or supports) tinted — the highlight reads as
+    // "this segment is locked," not "this piece is a different type."
+    const presetRailMat = new THREE.MeshStandardMaterial({
+      color: 0x3a78c8,
+      roughness: 0.35,
+      metalness: 0.55,
+      emissive: 0x0a1f3a,
+    });
+    this.mats.push(presetRailMat);
 
     let prevS = 0;
     for (let i = 0; i < compiled.pieceArcEnds.length; i++) {
@@ -209,6 +232,29 @@ export class TrackMesh {
         oMesh.frustumCulled = false;
         this.outlineGroup.add(oMesh);
         this.outlineMeshes.push(oMesh);
+      }
+
+      // Locked / preset overlay: two blue rail tubes drawn at the rail
+      // position with a slightly larger radius (0.082 vs the default 0.075)
+      // so they fully mask the orange rails underneath. Only the rails are
+      // tinted; ties, spine, and supports keep their default look so the
+      // blue reads as a "preset segment" highlight, not a different piece
+      // type.
+      const inst = pieces[i];
+      if (inst?.locked) {
+        for (const off of [-0.62, 0.62]) {
+          const pGeo = new THREE.TubeGeometry(
+            new CurveAlong(track, off, 0.16, s0, s1),
+            subSeg,
+            0.082,
+            7,
+            false,
+          );
+          this.geoms.push(pGeo);
+          const pMesh = new THREE.Mesh(pGeo, presetRailMat);
+          pMesh.frustumCulled = false;
+          this.group.add(pMesh);
+        }
       }
     }
   }

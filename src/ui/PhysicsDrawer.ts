@@ -5,10 +5,10 @@ import './v2.css';
 // quantitative hub. It is mode-aware: while BUILDING it shows the build geometry
 // the player needs (distance to the target, track length, launch-lip height/gap,
 // and the selected piece's horizontal/vertical displacement); while RIDING it
-// streams live Physics C telemetry (speed, height, KE, PE, normal force,
-// g-force, dv/dt, airtime) as labelled rows, each with a thin gauge bar that
-// fills with the live magnitude, above the stacked energy-budget bar.
-// Self-contained DOM, styled by v2.css.
+// streams the two live readouts the player actually steers by (speed and rider
+// g-force) above the stacked energy-budget bar. Brian cut the other live rows
+// on 2026-05-26 — the mid-ride bar was overloaded. Self-contained DOM, styled
+// by v2.css.
 
 const SVG = 'http://www.w3.org/2000/svg';
 function svg(d: string, sw = '2.2'): SVGSVGElement {
@@ -39,16 +39,11 @@ export interface BuildInfo {
   sel: { dx: number; dy: number; len: number } | null;
 }
 
-// Ride-mode live telemetry (one frame).
+// Ride-mode live telemetry (one frame). Only the two readouts the live HUD
+// keeps post-2026-05-26 simplification.
 export interface LiveTelemetry {
   v: number; // speed (m/s)
-  h: number; // height (m)
-  ke: number; // kinetic energy (J)
-  pe: number; // gravitational PE (J)
-  normalForce: number; // |N| from the track (N)
   gForce: number; // |N| / (m g) felt by rider
-  accel: number; // dv/dt (m/s²)
-  airtime: number; // accumulated airtime (s)
 }
 
 type Mode = 'build' | 'ride';
@@ -138,13 +133,7 @@ export class PhysicsDrawer {
     lSec.textContent = 'Live telemetry';
     this.liveHost.append(lSec);
     this.gaugeRow('v', 'Speed', 25, false);
-    this.gaugeRow('h', 'Height', 40, false);
-    this.gaugeRow('ke', 'Kinetic energy', 500, false);
-    this.gaugeRow('pe', 'Potential energy', 500, false);
-    this.gaugeRow('N', 'Normal force |N|', 80, true);
     this.gaugeRow('g', 'g-force', 6, true);
-    this.gaugeRow('a', 'dv/dt', 30, false);
-    this.gaugeRow('air', 'Airtime', 3, false);
     this.liveHost.append(this.bar.el);
 
     body.append(this.buildHost, this.liveHost);
@@ -235,13 +224,7 @@ export class PhysicsDrawer {
 
   setLive(t: LiveTelemetry): void {
     this.setGauge('v', `${fmt1(t.v)}<small> m/s</small>`, t.v);
-    this.setGauge('h', `${fmt1(t.h)}<small> m</small>`, t.h);
-    this.setGauge('ke', `${fmt0(t.ke)}<small> J</small>`, t.ke);
-    this.setGauge('pe', `${fmt0(t.pe)}<small> J</small>`, t.pe);
-    this.setGauge('N', `${fmt0(t.normalForce)}<small> N</small>`, t.normalForce);
     this.setGauge('g', `${fmt1(t.gForce)}<small> g</small>`, t.gForce);
-    this.setGauge('a', `${fmt1(t.accel)}<small> m/s²</small>`, Math.abs(t.accel));
-    this.setGauge('air', `${fmt1(t.airtime)}<small> s</small>`, t.airtime);
   }
 
   // No symbolic/predict gate exists in the FRQ curriculum — kept as a no-op so
@@ -260,5 +243,4 @@ export class PhysicsDrawer {
 }
 
 const fmt1 = (x: number): string => (Math.round(x * 10) / 10).toFixed(1);
-const fmt0 = (x: number): string => String(Math.round(x));
 const signed = (x: number): string => (x >= 0 ? '+' : '') + fmt1(x);

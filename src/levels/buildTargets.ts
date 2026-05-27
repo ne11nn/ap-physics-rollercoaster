@@ -70,12 +70,12 @@ export const BUILD_TARGETS: Record<number, BuildTarget> = {
   // at the top (and stay under the g-cap, so don't over-drop).
   2: {
     equationTex: 'h_{\\min} = 2.5\\,R',
-    lede: 'All parts solved. Raise the launch tower so its height h clears h_min — h_min is the bare theoretical floor (N=0 at the top), so set it a hair above for firm contact.',
+    lede: 'All parts solved. Set the launch tower to h_min — the exact minimum where the cart just maintains contact at the top of the loop.',
     rows: [
       { id: 'h', role: 'ind', label: 'h — tower height', sub: 'release height you set', unit: 'm', value: (c) => c.m.releaseHeight },
       { id: 'hmin', role: 'eq', label: 'h_min — from equation', sub: 'minimum for a clean loop (2.5R)', unit: 'm', value: (c) => 2.5 * c.env['R']! },
     ],
-    match: { builtId: 'h', targetId: 'hmin', mode: 'atLeast', tol: 0.4, unit: 'm' },
+    match: { builtId: 'h', targetId: 'hmin', mode: 'equal', tol: 0.3, unit: 'm' },
   },
 
   // L3 — friction flat. Release height must clear h_min so the cart still has
@@ -88,33 +88,36 @@ export const BUILD_TARGETS: Record<number, BuildTarget> = {
       { id: 'heq', role: 'eq', label: 'h — from equation', sub: 'for arrival at v_g', unit: 'm',
         value: (c) => c.env['mu']! * c.env['L']! + (c.env['vg']! * c.env['vg']!) / (2 * c.env['g']!) },
     ],
-    match: { builtId: 'h', targetId: 'heq', mode: 'equal', tol: 0.6, unit: 'm' },
+    match: { builtId: 'h', targetId: 'heq', mode: 'equal', tol: 0.3, unit: 'm' },
   },
 
   // L4 — spring launcher. Compression must clear x_min to crest the apex. Shows
   // the launch speed the compression produces as the dependent.
   4: {
     equationTex: 'x_{\\min} = \\sqrt{\\dfrac{2 g h\\,m}{k}}',
-    lede: 'All parts solved. Set the spring compression above x_min so the launch just crests the apex — more gives margin.',
+    lede: 'All parts solved. Set the spring compression to x_min — the exact minimum that just crests the apex. The run-out sensor confirms the launch speed matches.',
     rows: [
       { id: 'x', role: 'ind', label: 'x — compression', sub: 'spring compression you set', unit: 'm', value: (c) => c.m.springX ?? 0 },
       { id: 'v0', role: 'dep', label: 'v_0 — launch speed', sub: 'from your compression', unit: 'm/s', value: (c) => (c.m.springX ?? 0) * Math.sqrt(c.env['k']! / c.env['m']!) },
       { id: 'xmin', role: 'eq', label: 'x_min — from equation', sub: 'minimum to crest the hill', unit: 'm', value: (c) => Math.sqrt(2 * c.env['g']! * c.env['h']! * c.env['m']! / c.env['k']!) },
     ],
-    match: { builtId: 'x', targetId: 'xmin', mode: 'atLeast', tol: 0.02, unit: 'm' },
+    match: { builtId: 'x', targetId: 'xmin', mode: 'equal', tol: 0.015, unit: 'm' },
   },
 
-  // L5 — terminal velocity. Build a descent long enough to settle to v_term;
-  // the equation gives the speed the ride flattens to and the length to reach it.
+  // L5 — terminal velocity. Steepness controls v_term; the speed gate at the base
+  // requires exactly v_target = 7.0 m/s, so the student must derive s from part (f).
   5: {
-    equationTex: 'v_{term} = \\sqrt{\\dfrac{m g s}{b}}',
-    lede: 'All parts solved. Set the steepness, then watch the live Speed flatten to v_term on the ride — the descent is long enough to settle.',
+    equationTex: 's = \\dfrac{b\\,v_{target}^{2}}{m g}',
+    lede: 'All parts solved. Set steepness to the s from part (f) so the cart settles to v_target = 7.0 m/s at the base sensor.',
     rows: [
-      { id: 'vterm', role: 'eq', label: 'v_term — terminal speed', sub: 'what the ride settles to', unit: 'm/s', value: (c) => Math.sqrt(c.env['m']! * c.env['g']! * c.env['s']! / c.env['b']!) },
-      { id: 'len', role: 'ind', label: 'descent built', sub: 'total track length', unit: 'm', value: (c) => c.m.trackLength },
-      { id: 'len99', role: 'eq', label: 'length for 99% v_term', sub: 'from part (e)', unit: 'm', value: (c) => (c.env['m']! / (2 * c.env['b']!)) * Math.log(1 / (1 - 0.99 * 0.99)) },
+      { id: 's', role: 'ind', label: 's — slope steepness', sub: 'steepness you set',
+        unit: '', value: (c) => { const d = c.m.releaseHeight; return d / Math.sqrt(40 * 40 + d * d); } },
+      { id: 'vterm', role: 'dep', label: 'v_term — from your s', sub: 'terminal speed this produces',
+        unit: 'm/s', value: (c) => { const d = c.m.releaseHeight; const s = d / Math.sqrt(40 * 40 + d * d); return Math.sqrt(c.env['m']! * c.env['g']! * s / c.env['b']!); } },
+      { id: 'vtarget', role: 'eq', label: 'v_target', sub: 'required terminal speed', unit: 'm/s',
+        value: (_c) => 7.0 },
     ],
-    match: { builtId: 'len', targetId: 'len99', mode: 'atLeast', tol: 1.5, unit: 'm' },
+    match: { builtId: 'vterm', targetId: 'vtarget', mode: 'equal', tol: 0.3, unit: 'm/s' },
   },
 
   // L6 — grand circuit. Build the spring compression to the part (e) value:

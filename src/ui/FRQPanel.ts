@@ -613,6 +613,36 @@ export class FRQPanel {
     return this.givens;
   }
 
+  // External set: a 3D drag-handle gizmo dragged the value, so the panel must
+  // catch up. Updates the matching given (snapped to the slider step so what the
+  // student SEES equals what the grader uses), moves the slider thumb, and
+  // refreshes any open worked solutions. Does NOT fire onGivenChange — the
+  // caller has already routed the geometry update directly, so firing here
+  // would double-recompile.
+  setGivenValue(sym: string, v: number): void {
+    const g = this.givens.find((x) => x.sym === sym);
+    if (!g) return;
+    const step = sliderStep(g.range);
+    let snapped = Math.round(v / step) * step;
+    snapped = Math.max(g.range[0], Math.min(g.range[1], snapped));
+    snapped = Math.round(snapped * 1000) / 1000;
+    if (snapped === g.value) return;
+    g.value = snapped;
+    // Re-skin the matching row's value text + slider thumb without rebuilding
+    // the whole givens block (rebuilding would lose focus and feel jittery).
+    const rows = this.givensHost.querySelectorAll<HTMLElement>('.rc-frq__given');
+    const idx = this.givens.findIndex((x) => x.sym === sym);
+    const row = rows[idx];
+    if (row) {
+      const valEl = row.querySelector<HTMLElement>('.rc-frq__givenval');
+      if (valEl && !valEl.classList.contains('rc-frq__givenval--set'))
+        valEl.textContent = fmtVal(g.value, g.unit);
+      const slider = row.querySelector<HTMLInputElement>('.rc-frq__slider');
+      if (slider) slider.value = String(g.value);
+    }
+    this.refreshSolutions();
+  }
+
   // Install this level's Build-tab spec: the equation line, the lede, and the
   // independent/dependent/equation rows (values filled live by updateBuild).
   setBuildTarget(target: BuildTarget | null): void {

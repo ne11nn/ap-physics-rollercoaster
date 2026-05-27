@@ -1355,40 +1355,49 @@
   font: 400 12.5px/1.55 var(--rc-font);
   color: var(--rc-ink-dim);
 }
-.rc-summary__stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--rc-s2);
-}
-.rc-summary__stat {
+/* Four-row rundown (post-2026-05-26 simplification): verdict, your-value-vs-
+   target, peak speed, max g. A clean stack — label left, value right. */
+.rc-summary__rows {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px;
+  gap: 8px;
+  margin-top: 2px;
+}
+.rc-summary__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--rc-s2);
+  padding: 10px 12px;
   background: var(--rc-paper2);
   border: 1px solid var(--rc-line);
   border-radius: 9px;
 }
-.rc-summary__statval {
-  font: 700 15px/1 var(--rc-font-mono);
-  color: var(--rc-ink);
-}
-.rc-summary__statlabel {
-  font: 700 9.5px/1.2 var(--rc-font-mono);
-  letter-spacing: 0.06em;
+.rc-summary__rowlabel {
+  font: 700 10px/1.2 var(--rc-font-mono);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
 }
+.rc-summary__rowval {
+  font: 700 15px/1.2 var(--rc-font-mono);
+  color: var(--rc-ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.rc-summary__row--verdict .rc-summary__rowval {
+  font-size: 17px;
+}
+.rc-summary__row--cleared .rc-summary__rowval { color: var(--rc-ok, #2d8a55); }
+.rc-summary__row--failed .rc-summary__rowval,
+.rc-summary__row--reached .rc-summary__rowval { color: var(--rc-warn, #c25a2a); }
+
 .rc-summary__actions {
   display: flex;
   gap: var(--rc-s2);
   justify-content: flex-end;
 }
 .rc-summary__actions .rc-btn { padding: 10px 18px; }
-
-@media (max-width: 1180px) {
-  .rc-summary__stats { grid-template-columns: repeat(2, 1fr); }
-}
 
 /* =====================================================================
    9. ONBOARDING — short first-run intro + persistent help button
@@ -1699,6 +1708,25 @@
   font: 700 11px/1 var(--rc-font);
   letter-spacing: 0.02em;
   text-transform: uppercase;
+}
+/* Locked / preset chip: rides alongside the usual ID card content (or alone
+   on locked pieces without a characterization). Blue matches the preset rail
+   tint (#3a78c8) so the chip and the rail read as a single highlight. */
+.rc-idcard__row { margin-top: 4px; }
+.rc-idcard__name--preset {
+  display: inline-block;
+  color: #3a78c8;
+  background: rgba(58, 120, 200, 0.14);
+  border: 1px solid rgba(58, 120, 200, 0.45);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font: 700 10px/1 var(--rc-font);
+  letter-spacing: 0.04em;
+}
+.rc-idcard--preset {
+  background: var(--rc-panel-solid);
+  border-color: rgba(58, 120, 200, 0.45);
+  padding: 4px 7px;
 }
 
 /* In-world dimension card */
@@ -2029,3 +2057,8 @@
   background:linear-gradient(90deg,#9aa06a,#73804a); box-shadow:0 0 6px rgba(115,128,74,.5);
   transition:width .12s linear; }
 .rc-lab__gfill--acc { background:linear-gradient(90deg,#e0744f,var(--rc-accent)); box-shadow:0 0 6px rgba(210,82,47,.5); }
+
+/* 3D drag-handle gizmo: cursor cues on the renderer canvas so hovering the
+   orange handle reads as "grab me" and a live drag reads as "I'm holding it". */
+canvas.rc-grab { cursor: grab; }
+canvas.rc-dragging { cursor: grabbing; }

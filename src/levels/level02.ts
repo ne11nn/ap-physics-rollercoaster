@@ -63,23 +63,23 @@ export const level02: Level = {
         correct: 3,
         solution: 'The net force is gravity (down, $mg$) plus the normal force (horizontal toward center at B). Their sum has a downward component and a centripetal component, so $\\vec a$ points down and toward the center.' },
       { id: 'b', kind: 'symbolic', points: 4,
-        prompt: 'At point C (the top), apply Newton\'s 2nd law along the radial (downward) direction. The track can only PUSH ($N\\ge0$). Derive the minimum speed $v_{top}$ for the cart to keep contact at C.',
+        prompt: 'At point C (top of the loop), the track can only push ($N\\ge0$). Derive the minimum speed $v_{top}$ at C for the cart to keep contact.',
         canonical: (e) => Math.sqrt(e.g! * e.R!), sampleHint: 'in terms of g, R',
         solution: 'Radially inward at C: $N + mg = m\\,v_{top}^2/R$. Contact requires $N\\ge0$, so $m\\,v_{top}^2/R \\ge mg$, giving $v_{top}^2 \\ge gR$. The minimum (with $N=0$) is $v_{top}=\\sqrt{gR}$.' },
       { id: 'c', kind: 'symbolic', points: 3,
-        prompt: 'Using energy conservation from release (rest at height $h$) to point C (height $2R$), derive the speed $v_{top}$ at the top.',
+        prompt: 'Derive $v_{top}$ from release at height $h$ to point C (height $2R$) in terms of $h$, $R$, $g$.',
         canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - 2 * e.R!)), sampleHint: 'in terms of g, h, R',
         solution: 'No friction: $mgh = mg(2R) + \\tfrac12 m\\,v_{top}^2$. Solve: $v_{top}^2 = 2g(h-2R)$, so $v_{top}=\\sqrt{2g(h-2R)}$.' },
       { id: 'd', kind: 'symbolic', points: 4,
-        prompt: 'Set the energy speed at C equal to the minimum contact speed and solve for the minimum release height $h_{min}$ (in terms of $R$).',
+        prompt: 'Derive the minimum release height $h_{min}$ in terms of $R$.',
         canonical: (e) => 2.5 * e.R!, sampleHint: 'in terms of R',
         solution: 'Set $2g(h_{min}-2R) = gR$. The $g$ cancels: $h_{min}-2R = R/2$, so $h_{min} = \\tfrac52 R = 2.5R$.' },
       { id: 'e', kind: 'symbolic', points: 3,
-        prompt: 'Using energy conservation from release to the BOTTOM of the loop, derive the entry speed $v_{entry}$ as the cart enters the loop.',
+        prompt: 'Derive the entry speed $v_{entry}$ as the cart enters the loop at the bottom, in terms of $h$ and $g$.',
         canonical: (e) => Math.sqrt(2 * e.g! * e.h!), sampleHint: 'in terms of g, h',
         solution: 'From rest at height $h$ to the loop bottom: $mgh = \\tfrac12 m\\,v_{entry}^2$, so $v_{entry}=\\sqrt{2gh}$.' },
       { id: 'f', kind: 'symbolic', points: 4,
-        prompt: 'At the loop BOTTOM, apply Newton\'s 2nd law radially to find $N$, then the g-force the rider FEELS, $N/(mg)$, in terms of $h$ and $R$.',
+        prompt: 'Derive the g-force the rider feels at the loop bottom, $N/(mg)$, in terms of $h$ and $R$.',
         canonical: (e) => 1 + 2 * e.h! / e.R!, sampleHint: 'in terms of h, R',
         solution: 'At the bottom (center up): $N - mg = m\\,v_{entry}^2/R$, so $N = mg + m\\,v_{entry}^2/R$. With $v_{entry}^2 = 2gh$: $N = mg(1 + 2h/R)$, so the felt g-force is $N/(mg) = 1 + 2h/R$.' },
       { id: 'g', kind: 'numeric', points: 2, unit: 'm', tolerance: 0.3,
@@ -109,7 +109,11 @@ export const level02: Level = {
     { kind: 'complete-loop' },
     { kind: 'reach-goal' },
   ],
-  palette: [],
+  // Palette restored so the player can actually extend the track: a Straight to
+  // lay run-out, a Curve (yaw arc) to redirect after the loop, and a Hill (pitch
+  // arc) for an airtime feature. The fixed pieces still drive the loop physics —
+  // these just make building POSSIBLE around them.
+  palette: ['straight', 'curve', 'hill'],
   hint:
     'Part (d) gives $h_{min}=2.5R$ and part (g) the number: 15 m for $R=6$. Drag ' +
     'the launch tower to at least that — the loop won\'t complete below it. Going ' +

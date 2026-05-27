@@ -63,15 +63,15 @@ export const level03: Level = {
         correct: 2,
         solution: 'On flat ground $\\vec N$ points straight up while the displacement is horizontal, so $\\vec N\\cdot\\vec d = 0$. Only friction does work.' },
       { id: 'b', kind: 'symbolic', points: 3,
-        prompt: 'Derive the magnitude of the work done by friction $W_{fric}$ across the patch.',
+        prompt: 'Derive the magnitude of the work done by friction $W_{fric}$ across the patch, in terms of $\\mu$, $m$, $g$, $L$.',
         canonical: (e) => e.mu! * e.m! * e.g! * e.L!, sampleHint: 'in terms of mu, m, g, L',
         solution: 'On flat ground $|N|=mg$, so $f=\\mu mg$ and $W_{fric}=fL=\\mu m g L$ (energy removed).' },
       { id: 'c', kind: 'symbolic', points: 4,
-        prompt: 'Apply the work–energy theorem from release (rest at height $h$) to the patch exit to derive the exit speed $v_f$.',
+        prompt: 'Derive the exit speed $v_f$ at the patch exit, in terms of $h$, $\\mu$, $L$, $g$.',
         canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), sampleHint: 'in terms of g, h, mu, L',
         solution: '$\\tfrac12 m v_f^2 = mgh-\\mu m g L\\Rightarrow v_f=\\sqrt{2g\\,(h-\\mu L)}$. The mass cancels.' },
       { id: 'd', kind: 'symbolic', points: 5,
-        prompt: 'The cart must reach the goal at exactly $v_g$. Set your $v_f$ from (c) equal to $v_g$ and solve for the tower height $h$.',
+        prompt: 'For the cart to arrive at exactly $v_g$, derive the required tower height $h$.',
         canonical: (e) => e.mu! * e.L! + (e.vg! * e.vg!) / (2 * e.g!), sampleHint: 'in terms of mu, L, vg, g',
         solution: 'Set $\\sqrt{2g(h-\\mu L)}=v_g$, square: $2g(h-\\mu L)=v_g^2$, so $h=\\mu L + \\dfrac{v_g^{2}}{2g}$.' },
       { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.2,
@@ -82,7 +82,7 @@ export const level03: Level = {
     // Confirm the exit speed at the gate just past the patch matches v_f for the
     // tower's actual height.
     confirm: { partId: 'c', measure: 'speed-at-gate', gateId: 'after',
-      canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), tolerance: 0.6 },
+      canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), tolerance: 0.3 },
   },
   givenDrives: { mu: { pieceKind: 'friction-zone', param: 'mu' }, L: { pieceKind: 'friction-zone', param: 'length' } },
   fixedPre: [
@@ -91,15 +91,15 @@ export const level03: Level = {
   ],
   fixedPost: [
     { kind: 'friction-zone', params: { length: 12, mu: 0.25 }, characterization: { kind: 'friction-zone', mu: 0.25, L: 12 } },
-    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'after', targetV: 10, tolerance: 0.6 } },
+    { kind: 'speed-gate', characterization: { kind: 'speed-gate', gateId: 'after', targetV: 10, tolerance: 0.3 } },
     { kind: 'straight', params: { length: 12 } },
   ],
   requirements: [
     { kind: 'frq-solved' },
-    { kind: 'speed-at-gate', gateId: 'after', target: 10, tolerance: 0.6 },
+    { kind: 'speed-at-gate', gateId: 'after', target: 10, tolerance: 0.3 },
     { kind: 'reach-goal' },
   ],
-  palette: [],
+  palette: ['straight', 'curve', 'hill'],
   hint:
     'Part (e) gives the tower height: $h=\\mu L + v_g^2/2g \\approx 8.1$ m. Too low ' +
     'and friction bleeds the cart below $v_g$; too high and it overshoots. The ' +

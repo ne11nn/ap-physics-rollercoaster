@@ -1,5 +1,5 @@
 import type { Vec3 } from '../physics/vec3';
-import { sub, unit } from '../physics/vec3';
+import { add, cross, scale, sub, unit } from '../physics/vec3';
 import type { Frame } from './frame';
 import { sampleStraight, sampleArc, rotateAbout } from './frame';
 
@@ -61,6 +61,42 @@ const marker = (f: Frame): EmitResult => ({
   length: 0,
   end: f,
 });
+
+// A vertical loop with a gentle lateral helix so the entry rail and the exit
+// rail do not overlap visibly. The natural pitch-axis circle (sampleArc with
+// 2π pitch) is sheared linearly along the start frame's local right vector
+// (R = dir × up): sample i of n gets (i/n)·lateralOffset added in R. Entry is
+// at start.pos (shear = 0); exit lands at start.pos + lateralOffset·R. The end
+// frame's dir/up remain whatever the pitch arc returns (a full 2π closes the
+// rotation back to the entry orientation), only end.pos shifts laterally so the
+// next piece tees off cleanly on the offset side. Length is recomputed as
+// sqrt((2πR)² + offset²) so loopSpans and total arc length stay self-consistent
+// (loopKappaCap = 1/R is still a valid upper bound — the helix has slightly
+// LOWER curvature than the pure circle, so the cap is safe).
+function helicalLoop(
+  start: Frame,
+  radius: number,
+  lateralOffset: number,
+): EmitResult {
+  const base = sampleArc(start, radius, 2 * Math.PI, 'pitch');
+  const right = unit(cross(start.dir, start.up));
+  const n = base.points.length;
+  const shearedPoints: Vec3[] = base.points.map((p, i) => {
+    const t = n > 1 ? i / (n - 1) : 0;
+    return add(p, scale(right, t * lateralOffset));
+  });
+  const endPos = shearedPoints[shearedPoints.length - 1] ?? base.end.pos;
+  const helixLen = Math.sqrt(
+    (2 * Math.PI * radius) ** 2 + lateralOffset * lateralOffset,
+  );
+  return {
+    points: shearedPoints,
+    ups: base.ups,
+    length: helixLen,
+    end: { pos: endPos, dir: base.end.dir, up: base.end.up },
+    isLoop: true,
+  };
+}
 
 export const PIECES: Record<PieceKind, PieceDef> = {
   start: { kind: 'start', label: 'Start', params: [], emit: (f) => marker(f) },
@@ -177,11 +213,10 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     label: 'Vertical Loop',
     params: [
       { key: 'radius', label: 'Radius (m)', min: 4, max: 12, step: 0.5, default: 6 },
+      { key: 'lateralOffset', label: 'Lateral exit (m)', min: 0, max: 8, step: 0.5, default: 2.5 },
     ],
-    emit: (f, p) => {
-      const r = sampleArc(f, g(p, 'radius', 6), 2 * Math.PI, 'pitch');
-      return { ...r, isLoop: true };
-    },
+    emit: (f, p) =>
+      helicalLoop(f, g(p, 'radius', 6), g(p, 'lateralOffset', 2.5)),
   },
 
   banked: {
@@ -303,11 +338,10 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     label: 'Precise Loop',
     params: [
       { key: 'radius', label: 'Radius ρ (m)', min: 4, max: 12, step: 0.5, default: 6 },
+      { key: 'lateralOffset', label: 'Lateral exit (m)', min: 0, max: 8, step: 0.5, default: 2.5 },
     ],
-    emit: (f, p) => {
-      const r = sampleArc(f, g(p, 'radius', 6), 2 * Math.PI, 'pitch');
-      return { ...r, isLoop: true };
-    },
+    emit: (f, p) =>
+      helicalLoop(f, g(p, 'radius', 6), g(p, 'lateralOffset', 2.5)),
   },
 
   // Launch ramp: a flat straight lip. When the cart reaches the end, the

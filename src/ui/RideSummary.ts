@@ -1,10 +1,10 @@
 import './v2.css';
 
-// A focused post-ride card: the headline outcome, the ride stats every
-// coaster game shows (top speed, max g, airtime, length, time) plus the
-// physics-class stat (energy lost to heat), and the next action. Appears
-// after a run, dismisses on the next build/ride action. Not a hard modal —
-// it sits in the clear central band above the dock so the coaster stays
+// A focused post-ride card. Brian cut this to four rows on 2026-05-26: the
+// verdict (cleared / not), the player's knob value vs the equation target,
+// peak speed, and max g. Everything else (airtime, ride time, track length,
+// energy-to-heat, peak height) was removed — overloaded the moment of payoff.
+// The card sits in the clear central band above the dock so the coaster stays
 // visible behind it.
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -30,14 +30,21 @@ const IC = {
   build: '<path d="M3 18h18M6 18V9l6-5 6 5v9"/>',
 };
 
+// Symbol + value pair pulled from BUILD_TARGETS at summary time: the row whose
+// id == match.builtId is "yours", the row whose id == match.targetId is the
+// target. Both values come from the same BuildRow.value(ctx) used by the live
+// Build tab, so the end-card number always matches what the panel shows.
+export interface BuildMatchSummary {
+  symbol: string; // e.g. "h"
+  yourValue: number;
+  targetValue: number;
+  unit: string; // e.g. "m"
+}
+
 export interface RideStats {
-  topSpeed: number; // m/s
+  topSpeed: number; // m/s (displayed in km/h)
   maxG: number; // g
-  peakHeight: number; // m
-  rideTime: number; // s
-  trackLength: number; // m
-  thermalLost: number; // J
-  airtime: number; // s (cumulative time under ~0.25 g)
+  buildMatch: BuildMatchSummary | null; // null for levels without a build target
 }
 
 export type RideOutcome = 'cleared' | 'reached' | 'failed' | 'gate';
@@ -101,14 +108,7 @@ export class RideSummary {
     const htext = document.createElement('div');
     const eyebrow = document.createElement('div');
     eyebrow.className = 'rc-eyebrow';
-    eyebrow.textContent =
-      outcome === 'cleared'
-        ? 'Level cleared'
-        : outcome === 'gate'
-          ? 'Track works'
-          : outcome === 'failed'
-            ? 'Run failed'
-            : 'Run complete';
+    eyebrow.textContent = 'Run report';
     const h = document.createElement('div');
     h.className = 'rc-summary__title';
     h.textContent = title;
@@ -134,40 +134,41 @@ export class RideSummary {
     det.textContent = detail;
     this.card.append(det);
 
+    // Four-row rundown: Verdict, your value vs target, peak speed, max g.
+    // Verdict line always renders so failed/gate/reached runs still get the
+    // headline. Stats-driven rows only render when a ride actually happened.
+    const list = document.createElement('div');
+    list.className = 'rc-summary__rows';
+
+    const verdictText =
+      outcome === 'cleared'
+        ? 'Cleared!'
+        : outcome === 'gate'
+          ? 'Track works — derivation pending'
+          : outcome === 'failed'
+            ? 'Not cleared'
+            : 'Not cleared';
+    list.append(
+      makeRow('Verdict', verdictText, `rc-summary__row--verdict rc-summary__row--${outcome}`),
+    );
+
     if (stats) {
-      const grid = document.createElement('div');
-      grid.className = 'rc-summary__stats';
-      const stat = (label: string, value: string): void => {
-        const cell = document.createElement('div');
-        cell.className = 'rc-summary__stat';
-        const v = document.createElement('span');
-        v.className = 'rc-summary__statval';
-        v.textContent = value;
-        const l = document.createElement('span');
-        l.className = 'rc-summary__statlabel';
-        l.textContent = label;
-        cell.append(v, l);
-        grid.append(cell);
-      };
-      stat('Top speed', `${(stats.topSpeed * 3.6).toFixed(0)} km/h`);
-      stat('Max g-force', `${stats.maxG.toFixed(2)} g`);
-      stat('Peak height', `${stats.peakHeight.toFixed(1)} m`);
-      stat('Airtime', `${stats.airtime.toFixed(1)} s`);
-      stat('Ride time', `${stats.rideTime.toFixed(1)} s`);
-      stat('Track length', `${stats.trackLength.toFixed(0)} m`);
-      stat('Energy → heat', `${stats.thermalLost.toFixed(0)} J`);
-      const topV = document.createElement('div');
-      topV.className = 'rc-summary__stat';
-      const tv = document.createElement('span');
-      tv.className = 'rc-summary__statval';
-      tv.textContent = `${stats.topSpeed.toFixed(1)} m/s`;
-      const tl = document.createElement('span');
-      tl.className = 'rc-summary__statlabel';
-      tl.textContent = 'Top speed (SI)';
-      topV.append(tv, tl);
-      grid.append(topV);
-      this.card.append(grid);
+      if (stats.buildMatch) {
+        const m = stats.buildMatch;
+        const yours = `${fmtVal(m.yourValue)} ${m.unit}`;
+        const target = `${fmtVal(m.targetValue)} ${m.unit}`;
+        list.append(
+          makeRow(
+            `Your ${m.symbol} vs target`,
+            `${yours}  (target: ${target})`,
+          ),
+        );
+      }
+      list.append(makeRow('Peak speed', `${(stats.topSpeed * 3.6).toFixed(0)} km/h`));
+      list.append(makeRow('Max g-force', `${stats.maxG.toFixed(2)} g`));
     }
+
+    this.card.append(list);
 
     const actions = document.createElement('div');
     actions.className = 'rc-summary__actions';
@@ -201,4 +202,27 @@ export class RideSummary {
 
     this.el.dataset['show'] = 'true';
   }
+}
+
+// One row in the summary list: label on the left, value on the right.
+function makeRow(label: string, value: string, extraClass = ''): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = `rc-summary__row${extraClass ? ' ' + extraClass : ''}`;
+  const l = document.createElement('span');
+  l.className = 'rc-summary__rowlabel';
+  l.textContent = label;
+  const v = document.createElement('span');
+  v.className = 'rc-summary__rowval';
+  v.textContent = value;
+  row.append(l, v);
+  return row;
+}
+
+// Compact value formatter: 1 decimal for small numbers, 0 for >= 100.
+function fmtVal(x: number): string {
+  if (!Number.isFinite(x)) return '—';
+  const a = Math.abs(x);
+  if (a >= 100) return x.toFixed(0);
+  if (a >= 10) return x.toFixed(1);
+  return x.toFixed(2);
 }

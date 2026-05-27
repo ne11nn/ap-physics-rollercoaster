@@ -21,7 +21,12 @@ import { Dock } from './ui/Dock';
 import { SceneEditor } from './ui/SceneEditor';
 import { SymbolicGate } from './ui/SymbolicGate';
 import { PredictGate } from './ui/PredictGate';
-import { RideSummary, type RideStats, type RideOutcome } from './ui/RideSummary';
+import {
+  RideSummary,
+  type RideStats,
+  type RideOutcome,
+  type BuildMatchSummary,
+} from './ui/RideSummary';
 import { Onboarding } from './ui/Onboarding';
 import { Shortcuts } from './ui/Shortcuts';
 import { evaluateRequirements, type Level, type RunResult } from './levels/types';
@@ -33,6 +38,7 @@ import { AudioManager } from './audio/AudioManager';
 import { MuteButton } from './ui/MuteButton';
 import { SelectionDims } from './render/SelectionDims';
 import { CartExplosion } from './render/CartExplosion';
+import { DragHandles } from './render/DragHandles';
 
 const PHYS_DT = 1 / 600;
 const MAX_FRAME = 0.05;
@@ -104,6 +110,10 @@ export class Game {
   private explosion = new CartExplosion();
   private audio = new AudioManager();
   private muteBtn!: MuteButton;
+  // 3D drag-handle gizmos for the level's primary design variable. Synced
+  // bidirectionally with the FRQ-panel slider via applyGivenChange and the
+  // gizmo's own onChange callback below.
+  private handles!: DragHandles;
   // Latest physics step (drives live telemetry), rail-clack pacing cursor, and a
   // guard so a ballistic miss isn't double-exploded (touchdown + run-resolve).
   private lastStep: StepResult | null = null;
@@ -202,6 +212,19 @@ export class Game {
     this.scene.scene.add(this.dims.group);
     this.scene.scene.add(this.explosion.group);
     this.installTrackPicker();
+    // 3D drag-handle gizmos. A drag on the gizmo updates the panel given
+    // (slider follows) AND the geometry. The reverse path is handled in
+    // applyGivenChange — moving the panel slider calls handles.setValue so
+    // the gizmo position tracks the slider thumb.
+    this.handles = new DragHandles({
+      scene: this.scene.scene,
+      camera: this.cameras.camera,
+      domElement: this.scene.canvas,
+    });
+    this.handles.onChange((sym, v) => {
+      this.frqPanel.setGivenValue(sym, v);
+      this.applyGivenChange(sym, v);
+    });
 
     this.summary = new RideSummary({
       onNext: () => {
@@ -510,6 +533,9 @@ export class Game {
       level.goal.pos as [number, number, number],
     ]);
     if (this.track) this.cameras.frame(this.track);
+    // Attach the 3D drag-handle gizmo for whichever primary design variable
+    // this level exposes (`h` / `x` / `s`). Sandbox + non-FRQ levels skip it.
+    this.handles.attach(this.level, this.builder, this.frqPanel.liveGivens());
     const gated = !!this.level.gate;
     this.objective.setStatus(
       gated
@@ -562,7 +588,7 @@ export class Game {
       this.scene.scene.remove(this.supports.group);
       this.supports.dispose();
     }
-    this.trackMesh = new TrackMesh(this.track, this.compiled);
+    this.trackMesh = new TrackMesh(this.track, this.compiled, this.builder.list());
     this.supports = new Supports(this.track);
     this.scene.scene.add(this.trackMesh.group);
     this.scene.scene.add(this.trackMesh.pickGroup);
@@ -855,6 +881,9 @@ export class Game {
     this.flightHold = 0;
     this.drawer.setMode('ride');
     this.dims.hide();
+    // Stow the 3D drag-handle gizmo while the cart is on the rails — endRide()
+    // brings it back when the run resolves.
+    this.handles.hide();
     this.explosion.clear();
     this.car.object.visible = true;
     this.explodedThisRun = false;
@@ -894,6 +923,10 @@ export class Game {
   // it, then a recompile rebuilds geometry, decor, and labels so the student
   // sees the whole scenario react to the variable they moved.
   private applyGivenChange(sym: string, value: number): void {
+    // Keep the 3D drag-handle gizmo in sync with the panel slider on every
+    // cascade. setValue is a no-op when sym doesn't match the active handle,
+    // so non-primary givens (R, μ, L, …) cost nothing here.
+    if (this.handles) this.handles.setValue(sym, value);
     // Special case: launch-tower height `h`. The cart releases from the start, so
     // `h` IS the start-frame Y; a locked descent slope drops by `h` to keep the
     // loop/patch at base level. Dragging the tower moves both and recompiles.
@@ -989,6 +1022,8 @@ export class Game {
     this.setCamMode('orbit'); // also clears the held flight camera
     this.dock.setRiding(false);
     this.syncSelection();
+    // Bring the 3D drag-handle gizmo back for the next iteration of build.
+    this.handles.show();
     this.lastReached = reached;
     this.lastFailure = failure;
     if (this.predictGate)
@@ -1005,11 +1040,48 @@ export class Game {
     return {
       topSpeed: this.topSpeed,
       maxG: this.maxG,
-      peakHeight: this.peakHeight,
-      rideTime: this.rideTime,
-      trackLength: this.track ? this.track.length : 0,
-      thermalLost: this.sim ? this.sim.state.eThermal : 0,
-      airtime: this.airtime,
+      buildMatch: this.buildMatchSummary(),
+    };
+  }
+
+  // Compute the "your value vs target" pair for the end card: pull the live
+  // BuildCtx the FRQ Build tab uses, then evaluate the BuildRow.value(ctx) for
+  // the row whose id matches BUILD_TARGETS[levelN].match.builtId ("yours") and
+  // for match.targetId (the equation target). Returns null on levels without
+  // a build target. The symbol comes from the row label up to the em-dash
+  // (e.g. "h" from "h — tower height").
+  private buildMatchSummary(): BuildMatchSummary | null {
+    if (!this.level || !this.compiled || !this.track) return null;
+    const target = BUILD_TARGETS[this.level.id];
+    if (!target) return null;
+    const goal = this.level.goal.pos;
+    const startY = this.track.positionAt(0)[1];
+    const lr = this.compiled.launchRamp;
+    let lipH: number | null = null;
+    let lipD: number | null = null;
+    if (this.level.frq && lr) {
+      lipH = lr.pos[1] - lr.catchPos[1];
+      lipD = Math.hypot(lr.catchPos[0] - lr.pos[0], lr.catchPos[2] - lr.pos[2]);
+    }
+    const ctx = {
+      env: this.frqPanel.givenValues(),
+      m: {
+        releaseHeight: startY - goal[1],
+        lipH,
+        lipD,
+        springX: this.springCompression(),
+        trackLength: this.compiled.length,
+      },
+    };
+    const builtRow = target.rows.find((r) => r.id === target.match.builtId);
+    const targetRow = target.rows.find((r) => r.id === target.match.targetId);
+    if (!builtRow || !targetRow) return null;
+    const symbol = builtRow.label.split('—')[0]?.trim() || builtRow.id;
+    return {
+      symbol,
+      yourValue: builtRow.value(ctx),
+      targetValue: targetRow.value(ctx),
+      unit: target.match.unit,
     };
   }
 
@@ -1265,15 +1337,11 @@ export class Game {
         const curSpeed = Math.abs(this.sim.state.v);
         this.audio.updateRolling(curSpeed);
         const st = this.sim.state;
+        // Live HUD post-2026-05-26: only speed + g-force (plus the energy bar
+        // updated above). Height / |N| / dv/dt / KE / PE / airtime were cut.
         this.drawer.setLive({
           v: curSpeed,
-          h: this.track.positionAt(st.s)[1],
-          ke: b.ke,
-          pe: b.pe,
-          normalForce: this.lastStep?.normalForce ?? 0,
           gForce: this.lastStep?.gForce ?? 0,
-          accel: this.lastStep?.accel ?? 0,
-          airtime: this.airtime,
         });
         // Wheel-over-rail clacks, paced by distance so cadence rises with speed
         // without machine-gunning.

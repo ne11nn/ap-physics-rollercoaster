@@ -2,3 +2,8 @@ node_modules
 dist
 *.log
 .playwright-cli
+
+# stray playwright screenshots in site root (artifacts only, never commit)
+/hud-live.png
+/endcard-l2.png
+/*-screenshot*.png
