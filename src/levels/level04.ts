@@ -105,7 +105,14 @@ export const level04: Level = {
   ],
   requirements: [
     { kind: 'frq-solved' },
-    { kind: 'speed-at-gate', gateId: 'run-out', target: 7.67, tolerance: 0.3 },
+    // Win window in v ≈ [7.07, 8.27] ⇒ x ≈ [0.250, 0.292]. The 3 m apex
+    // already enforces x ≥ x_min = √(2gh·m/k) ≈ 0.271 as the lower physical
+    // floor (cart stalls below it), so the speed gate's job is just to
+    // prevent trivial maxed-compression wins. Tolerance 0.3 was too tight —
+    // x=0.28 was the only slider position that crested AND stayed under the
+    // ceiling; 0.6 matches the launch confirm and gives ~4 winning slider
+    // positions at the new 0.005 step.
+    { kind: 'speed-at-gate', gateId: 'run-out', target: 7.67, tolerance: 0.6 },
     { kind: 'reach-goal' },
   ],
   palette: ['straight', 'hill'],

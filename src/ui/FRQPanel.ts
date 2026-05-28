@@ -755,11 +755,14 @@ function fmtVal(value: number, unit: string): string {
 // L3's derived h = 8.10 to 8.5 (which gives v_exit = 10.38, outside the
 // speed-gate tolerance of 10.0 ± 0.3) — the student would derive the right
 // answer and STILL lose. Bumped medium spans to step 0.1 so any FRQ-derived
-// number with 1-decimal precision actually lands on the slider. Small spans
-// (spring compression x ∈ [0.1, 0.8], μ etc.) get 0.01 for 2-decimal targets.
+// number with 1-decimal precision actually lands on the slider. Very small
+// spans (spring compression x ∈ [0.1, 0.8]) get 0.005 because the spring
+// constant amplifies x → v dramatically (Δv = Δx·√(k/m) ≈ 28·Δx for k=800):
+// step 0.01 maps to Δv ≈ 0.28 m/s, almost the entire gate tolerance, so the
+// slider would lock to a single winning position. 0.005 cuts that in half.
 function sliderStep(range: [number, number]): number {
   const span = range[1] - range[0];
-  if (span <= 1) return 0.01;
+  if (span <= 1) return 0.005;
   if (span <= 30) return 0.1;
   return 0.5;
 }

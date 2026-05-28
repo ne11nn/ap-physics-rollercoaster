@@ -115,44 +115,42 @@ export const PIECES: Record<PieceKind, PieceDef> = {
     kind: 'slope',
     label: 'Slope / Drop',
     params: [
-      { key: 'drop', label: 'Drop (m)', min: 2, max: 28, step: 1, default: 12 },
+      // drop is SIGNED: +ve = descent, -ve = rise. Same two-arc geometry both
+      // ways — the asymmetric radii flip so the tight arc always lands at the
+      // slow end of the cart's traversal.
+      { key: 'drop', label: 'Drop (m, − = rise)', min: -28, max: 28, step: 1, default: 12 },
       { key: 'run', label: 'Run (m)', min: 10, max: 60, step: 1, default: 26 },
     ],
     emit: (f, p) => {
-      // A drop that ENDS HORIZONTAL, like a real coaster descent: an arc down
-      // then a matching arc back to level. "Slope then Straight" therefore
-      // reads exactly as a player expects — the straight is flat at the lower
-      // height, not plunging underground. Two equal arcs (same structure as
-      // the proven Dip piece) keep control-point spacing uniform, so the
-      // spline never overshoots into a phantom g-spike.
+      // A slope that ENDS HORIZONTAL, like a real coaster descent or climb: an
+      // arc that pitches the track, then a matching arc back to level. "Slope
+      // then Straight" reads exactly as a player expects — the straight is
+      // flat at the destination height, not plunging underground or rocketing
+      // skyward.
       //
-      // Geometry of two equal arcs radius R each sweeping α (down, then up):
-      //   run  ≈ 2R·sinα,  drop ≈ 2R·(1−cosα)  ⇒  tan(α/2) = drop/run.
-      const drop = Math.max(0.5, g(p, 'drop', 12));
+      // Geometry of two arcs sweeping α (down/up, then up/down):
+      //   run  ≈ (R_a+R_b)·sinα,  |drop| ≈ (R_a+R_b)·(1−cosα).
+      const rawDrop = g(p, 'drop', 12);
+      const dir = rawDrop >= 0 ? 1 : -1; // +1 = descend, −1 = ascend
+      const drop = Math.max(0.5, Math.abs(rawDrop));
       const run = Math.max(6, g(p, 'run', 26));
-      // Asymmetric: a SHARPER entry arc (the cart is slow here, so the tighter
-      // curve costs little g, and it reaches a real downhill angle within the
-      // first metre — so a cart released from REST immediately out-pulls track
-      // friction instead of sitting stuck on a too-gentle lead-in) and a
-      // GENEROUS exit arc (the cart is fast here, so a gentle curve keeps the
-      // pull-out g low). Both share the swept angle α, so the piece still ends
-      // perfectly level: "Slope then Straight" stays flat, never plunging.
-      //   run = (R_in+R_out)·sinα,  drop = (R_in+R_out)·(1−cosα)
-      //   ⇒  α = 2·atan2(drop, run),  split the total radius 28 / 72.
       const alpha = Math.min(1.2, 2 * Math.atan2(drop, run));
       if (alpha < 1e-3) return sampleStraight(f, run);
       const rTot = run / Math.max(1e-3, Math.sin(alpha));
-      // Tight, SHORT entry (≤ ~11 m) so the track reaches a real downhill
-      // angle within the first metre — a cart released from rest then beats
-      // track friction immediately instead of sitting stuck on a shallow
-      // lead-in. The cart is ~stationary here so the tight curve costs ≈0 g.
-      const rIn = Math.max(6, Math.min(11, rTot * 0.16));
-      // Exit takes the rest of the radius budget (large ⇒ gentle pull-out at
-      // high speed ⇒ low g). rIn+rOut = rTot keeps drop/run exact.
-      const rOut = Math.max(12, rTot - rIn);
-      const down = sampleArc(f, rIn, -alpha, 'pitch');
-      const up = sampleArc(down.end, rOut, alpha, 'pitch');
-      return join(down, up);
+      // Asymmetric radii: TIGHT at the slow end (cart is ~stationary or
+      // slowing, so tight curve costs ≈0 g), WIDE at the fast end (gentle
+      // curve keeps pull-out g low). For a descent the cart is slow at entry,
+      // fast at exit ⇒ tight first. For an ascent the cart is fast at entry,
+      // slow at exit ⇒ tight last. rA+rB = rTot keeps drop/run exact.
+      const tight = Math.max(6, Math.min(11, rTot * 0.16));
+      const wide = Math.max(12, rTot - tight);
+      const rA = dir > 0 ? tight : wide;
+      const rB = dir > 0 ? wide : tight;
+      // First arc pitches in the slope direction (-dir·alpha: down for
+      // descent, up for ascent), second arc pitches back to level.
+      const a = sampleArc(f, rA, -dir * alpha, 'pitch');
+      const b = sampleArc(a.end, rB, dir * alpha, 'pitch');
+      return join(a, b);
     },
   },
 
