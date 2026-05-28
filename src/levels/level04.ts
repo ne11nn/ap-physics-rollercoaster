@@ -12,11 +12,10 @@ import type { Level } from './types';
 //
 // Worked physics (g, k, m, h fixed; x is the design variable):
 //   (a) energy:   1/2 k x^2 = 1/2 m v^2  => v = x*sqrt(k/m)
-//   (b) SHM:      T = 2*pi*sqrt(m/k); launch speed = SHM max speed = A*omega = x*sqrt(k/m)
+//   (b) SHM:      m·xi'' = -k·xi  =>  T = 2·pi·sqrt(m/k); launch v = A·omega = x·sqrt(k/m)
 //   (c) barrier:  to just crest an apex h above launch level, v_min = sqrt(2 g h)
 //   (d) combine:  x*sqrt(k/m) = sqrt(2 g h) => x_min = sqrt(2 g h m / k)
 //   (e) numeric:  x_min for this level
-//   (f) numeric:  launch speed v at the compression actually set
 // At k=800, m=1, g=9.8, h=3: x_min = sqrt(2*9.8*3/800) ≈ 0.271 m. The spring
 // defaults to 0.2 m (below x_min), so the cart stalls on the apex until the
 // student derives x_min and raises the compression.
@@ -24,9 +23,10 @@ export const level04: Level = {
   id: 4,
   title: 'The Spring Launcher',
   concept:
-    'A compressed spring stores $U=\\tfrac12 k x^2$. Released into a mass it ' +
-    'launches at $v=x\\sqrt{k/m}$; attached, it is simple harmonic motion with ' +
-    '$T=2\\pi\\sqrt{m/k}$, and the launch speed is exactly the SHM maximum speed.',
+    'A compressed spring stores $U = \\tfrac12 k x^2$. Released, it launches a ' +
+    'mass at $v = x\\sqrt{k/m}$. The same $F = -kx$ written as $\\ddot{x} + ' +
+    '(k/m) x = 0$ identifies the motion as simple harmonic with period $T = ' +
+    '2\\pi\\sqrt{m/k}$ — the launch speed equals the SHM maximum speed $A\\omega$.',
   g: 9.8, mass: 1, mu: 0, drag: 0,
   start: { pos: [0, 4, 0], heading: [1, 0, 0], v0: 0 },
   // Goal at launch level past the locked apex hill; reaching it means the launch
@@ -48,30 +48,26 @@ export const level04: Level = {
     ],
     freeVar: 'x',
     parts: [
-      { id: 'a', kind: 'symbolic', points: 4,
-        prompt: 'Using energy conservation, derive the launch speed $v$ the cart leaves the spring with, in terms of $x$, $k$, and $m$.',
+      { id: 'a', kind: 'symbolic', points: 3,
+        prompt: 'Derive an expression for the launch speed $v$ the cart leaves the spring with. Express in terms of $x$, $k$, $m$.',
         canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!), sampleHint: 'in terms of x, k, m',
         solution: 'All the stored elastic PE becomes kinetic energy: $\\tfrac12 k x^2 = \\tfrac12 m v^2 \\Rightarrow v = x\\sqrt{k/m}$.' },
       { id: 'b', kind: 'symbolic', points: 4,
-        prompt: 'Model the cart on the spring as a simple harmonic oscillator. Submit the period $T$ in terms of $m$ and $k$. (The worked solution will also use SHM to recover the launch speed from part (a).)',
+        prompt: 'Let $\\xi(t)$ denote the cart\'s displacement from the spring\'s natural length while in contact with the spring. Show that $\\xi(t)$ obeys an equation of the form $\\ddot{\\xi} + \\omega^2 \\xi = 0$, and derive an expression for the period $T$ in terms of $m$ and $k$.',
         canonical: (e) => 2 * Math.PI * Math.sqrt(e.m! / e.k!), sampleHint: 'period T, in terms of m, k',
-        solution: 'For a mass on a spring $T = 2\\pi/\\omega = 2\\pi\\sqrt{m/k}$. Releasing from full compression $x$ (amplitude $A=x$), the cart leaves at equilibrium where SHM speed is maximum: $v_{\\max}=A\\omega = x\\sqrt{k/m}$ — identical to (a).' },
+        solution: 'Newton\'s 2nd law on the cart in contact with the spring: $m\\ddot{\\xi} = -k\\xi \\Rightarrow \\ddot{\\xi} + (k/m)\\xi = 0$, the SHM equation with $\\omega^2 = k/m$. The period is $T = 2\\pi/\\omega = 2\\pi\\sqrt{m/k}$. The cart starts at $\\xi(0) = -x$ (compressed by $x$) and separates from the spring at $\\xi = 0$ (natural length — the spring can push, but not pull, a free cart), so the motion is one quarter-cycle of SHM with amplitude $A = x$. At separation, $\\xi = 0$ coincides with the SHM equilibrium where the speed is maximum: $v_{\\max} = A\\omega = x\\sqrt{k/m}$ — identical to (a).' },
       { id: 'c', kind: 'symbolic', points: 4,
-        prompt: 'On the frictionless track the cart must just crest an apex a height $h$ above the launch level. Find the minimum launch speed $v_{\\min}$.',
+        prompt: 'On the frictionless track the cart must just crest an apex a height $h$ above the launch level. Derive an expression for the minimum launch speed $v_{\\min}$ in terms of $g$ and $h$.',
         canonical: (e) => Math.sqrt(2 * e.g! * e.h!), sampleHint: 'in terms of g, h',
-        solution: 'Energy from launch to the apex: $\\tfrac12 m v_{\\min}^2 = m g h \\Rightarrow v_{\\min}=\\sqrt{2 g h}$ (it reaches the crest with zero speed).' },
-      { id: 'd', kind: 'symbolic', points: 3,
-        prompt: 'Find the minimum compression $x_{\\min}$ that just clears the apex, in terms of $g$, $h$, $m$, and $k$.',
+        solution: 'Energy from launch to the apex: $\\tfrac12 m v_{\\min}^2 = m g h \\Rightarrow v_{\\min} = \\sqrt{2 g h}$ (it reaches the crest with zero speed).' },
+      { id: 'd', kind: 'symbolic', points: 4,
+        prompt: 'Derive an expression for the minimum spring compression $x_{\\min}$ such that the cart just crests the apex. Express in terms of $g$, $h$, $m$, $k$.',
         canonical: (e) => Math.sqrt(2 * e.g! * e.h! * e.m! / e.k!), sampleHint: 'in terms of g, h, m, k',
-        solution: 'Set the speed it HAS equal to the speed it NEEDS: $x_{\\min}\\sqrt{k/m} = \\sqrt{2 g h}$, so $x_{\\min} = \\sqrt{2 g h\\, m/k}$.' },
+        solution: 'Equate the launch speed (a) with the minimum speed (c): $x_{\\min}\\sqrt{k/m} = \\sqrt{2gh}$, so $x_{\\min} = \\sqrt{2 g h\\,m/k}$.' },
       { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.02,
         prompt: 'Calculate the minimum compression $x_{\\min}$ for this level\'s values — the floor to set the spring above.',
         canonical: (e) => Math.sqrt(2 * e.g! * e.h! * e.m! / e.k!),
         solution: 'Plug in: $x_{\\min} = \\sqrt{2(9.8)(3)(1)/800} \\approx 0.27$ m. Set the compression above this floor.' },
-      { id: 'f', kind: 'numeric', points: 2, unit: 'm/s', tolerance: 0.4,
-        prompt: 'Set the spring compression to the $x$ shown in the panel. Calculate the launch speed $v$ it produces.',
-        canonical: (e) => e.x! * Math.sqrt(e.k! / e.m!),
-        solution: 'From (a): $v = x\\sqrt{k/m}$. At e.g. $x=0.3$: $v = 0.3\\sqrt{800/1} \\approx 8.5$ m/s — above $v_{\\min}=\\sqrt{2gh}\\approx 7.7$ m/s, so it clears the apex.' },
     ],
     // Confirm the launch: the cart crosses the 'launch' gate (just after the
     // launcher) at the speed (a) predicts.
@@ -117,7 +113,8 @@ export const level04: Level = {
   ],
   palette: ['straight', 'hill'],
   hint:
-    'Part (e) gives the floor: $x_{\\min}=\\sqrt{2gh\\,m/k}\\approx 0.27$ m just clears ' +
-    'the apex. Set the spring above it — too weak and the cart stalls on the hill ' +
-    'and slides back. The launch gate confirms $v=x\\sqrt{k/m}$ matches your part (a).',
+    'Part (e) gives the floor: $x_{\\min} = \\sqrt{2gh\\,m/k} \\approx 0.27$ m just ' +
+    'clears the apex. Set the spring above it — too weak and the cart stalls on the ' +
+    'hill and slides back. The launch gate confirms $v = x\\sqrt{k/m}$ matches your ' +
+    'part (a).',
 };

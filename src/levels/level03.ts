@@ -24,9 +24,9 @@ export const level03: Level = {
   id: 3,
   title: 'The Friction Flat',
   concept:
-    'Friction is non-conservative: the work–energy theorem $\\tfrac12 m v_f^2 = ' +
-    'mg\\,h - \\mu m g L$ on a flat patch. The drop the cart needs to hit the goal ' +
-    'speed is set by how much energy the patch removes — set the tower to it.',
+    'Friction is non-conservative — apply the work–energy theorem with the ' +
+    'friction term. The drop the cart needs to hit the goal speed is set by ' +
+    'how much energy the patch removes.',
   g: 9.8, mass: 1, mu: 0.0, drag: 0,
   // Start Y = the tower's default height (5 m, below h=8.1 so the cart arrives
   // under v_g until the student derives + raises it).
@@ -39,9 +39,11 @@ export const level03: Level = {
     scenario:
       'A cart of mass $m$ is released from rest at the top of a launch tower a ' +
       'height $h$ above a flat friction patch of length $L$ and coefficient $\\mu$. ' +
-      'A frictionless descent leads into the patch; beyond it the goal demands an ' +
-      'arrival speed $v_g$. You set the tower height $h$. Express algebraic answers ' +
-      'in terms of $m$, $g$, $h$, $L$, $\\mu$, and $v_g$.',
+      'A frictionless descent leads into the patch; the goal sits immediately past ' +
+      'the patch on frictionless track, so the speed at the goal equals the speed ' +
+      'at the patch exit $v_f$. The goal demands an arrival speed $v_g$. You set ' +
+      'the tower height $h$. Express algebraic answers in terms of $m$, $g$, $h$, ' +
+      '$L$, $\\mu$, and $v_g$.',
     givens: [
       { sym: 'h', label: 'tower height (release height)', unit: 'm', value: 5, range: [3, 16], editable: true, variable: true },
       { sym: 'mu', label: 'patch friction coefficient', unit: '', value: 0.25, range: [0.15, 0.35], editable: true },
@@ -61,23 +63,23 @@ export const level03: Level = {
           'equal in magnitude to the friction work',
         ],
         correct: 2,
-        solution: 'On flat ground $\\vec N$ points straight up while the displacement is horizontal, so $\\vec N\\cdot\\vec d = 0$. Only friction does work.' },
-      { id: 'b', kind: 'symbolic', points: 3,
-        prompt: 'Derive the magnitude of the work done by friction $W_{fric}$ across the patch, in terms of $\\mu$, $m$, $g$, $L$.',
+        solution: 'On flat ground $\\vec N$ points straight up while the displacement is horizontal, so $\\vec N \\cdot \\vec d = 0$. Only friction does work.' },
+      { id: 'b', kind: 'symbolic', points: 4,
+        prompt: 'Derive an expression for the magnitude of the work done by friction on the cart as it crosses the patch. Express in terms of $\\mu$, $m$, $g$, $L$.',
         canonical: (e) => e.mu! * e.m! * e.g! * e.L!, sampleHint: 'in terms of mu, m, g, L',
-        solution: 'On flat ground $|N|=mg$, so $f=\\mu mg$ and $W_{fric}=fL=\\mu m g L$ (energy removed).' },
+        solution: 'On the flat patch $|N| = mg$, so the kinetic friction is $f = \\mu m g$ — constant along the patch. The work integral is $W_{fric} = \\int_0^L f\\,dx = \\mu m g \\cdot L$. Friction acts opposite the motion, so the work on the cart is $-\\mu m g L$; the magnitude is $\\mu m g L$.' },
       { id: 'c', kind: 'symbolic', points: 4,
-        prompt: 'Derive the exit speed $v_f$ at the patch exit, in terms of $h$, $\\mu$, $L$, $g$.',
+        prompt: 'Derive an expression for the cart\'s speed $v_f$ as it exits the patch. Express in terms of $h$, $\\mu$, $L$, $g$.',
         canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - e.mu! * e.L!)), sampleHint: 'in terms of g, h, mu, L',
-        solution: '$\\tfrac12 m v_f^2 = mgh-\\mu m g L\\Rightarrow v_f=\\sqrt{2g\\,(h-\\mu L)}$. The mass cancels.' },
-      { id: 'd', kind: 'symbolic', points: 5,
-        prompt: 'For the cart to arrive at exactly $v_g$, derive the required tower height $h$, in terms of $\\mu$, $L$, $v_g$, $g$.',
+        solution: 'Work-energy theorem from release to patch exit: $\\tfrac12 m v_f^2 = mgh - \\mu m g L \\Rightarrow v_f = \\sqrt{2g(h - \\mu L)}$. The mass cancels.' },
+      { id: 'd', kind: 'symbolic', points: 4,
+        prompt: 'Derive an expression for the tower height $h$ required for the cart to arrive at exactly $v_g$. Express in terms of $\\mu$, $L$, $v_g$, $g$.',
         canonical: (e) => e.mu! * e.L! + (e.vg! * e.vg!) / (2 * e.g!), sampleHint: 'in terms of mu, L, vg, g',
-        solution: 'Set $\\sqrt{2g(h-\\mu L)}=v_g$, square: $2g(h-\\mu L)=v_g^2$, so $h=\\mu L + \\dfrac{v_g^{2}}{2g}$.' },
+        solution: 'Set $\\sqrt{2g(h - \\mu L)} = v_g$, square: $2g(h - \\mu L) = v_g^2$, so $h = \\mu L + \\dfrac{v_g^2}{2g}$.' },
       { id: 'e', kind: 'numeric', points: 3, unit: 'm', tolerance: 0.2,
-        prompt: 'Calculate the tower height $h$ for this level\'s values — the height to set the tower to.',
+        prompt: 'Calculate the numerical value of the tower height $h$ for this level\'s values.',
         canonical: (e) => e.mu! * e.L! + (e.vg! * e.vg!) / (2 * e.g!),
-        solution: '$h=\\mu L + v_g^2/2g = 0.25(12) + 10^2/(2\\cdot 9.8) = 3 + 5.10 \\approx 8.10$ m.' },
+        solution: '$h = \\mu L + v_g^2/(2g) = 0.25(12) + 10^2/(2 \\cdot 9.8) = 3 + 5.10 \\approx 8.10$ m.' },
     ],
     // Confirm the exit speed at the gate just past the patch matches v_f for the
     // tower's actual height.
@@ -101,7 +103,8 @@ export const level03: Level = {
   ],
   palette: ['straight', 'curve', 'hill'],
   hint:
-    'Part (e) gives the tower height: $h=\\mu L + v_g^2/2g \\approx 8.1$ m. Too low ' +
-    'and friction bleeds the cart below $v_g$; too high and it overshoots. The ' +
-    'amber thermal slice on the energy bar is the friction loss $\\mu m g L$.',
+    'Part (e) gives the tower height: $h = \\mu L + v_g^2/(2g) \\approx 8.1$ m. Too ' +
+    'low and friction bleeds the cart below $v_g$; too high and it overshoots. The ' +
+    'amber thermal slice on the energy bar is the friction loss $\\mu m g L$ — the ' +
+    'integral you evaluated in (b).',
 };

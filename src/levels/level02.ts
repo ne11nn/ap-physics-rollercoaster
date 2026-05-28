@@ -25,10 +25,10 @@ export const level02: Level = {
   id: 2,
   title: 'The Vertical Loop',
   concept:
-    'At the top of a vertical loop, gravity alone can supply the centripetal ' +
-    'force only if the cart is fast enough: $N\\ge0$ forces $v_{top}^2\\ge gR$. ' +
-    'Energy conservation turns that speed floor into a release-height floor, ' +
-    '$h_{min}=2.5R$ — set the launch tower to it.',
+    'At the top of a vertical loop, the track can only push ($N\\ge0$), so gravity ' +
+    'alone must supply at least the centripetal force: $v_{top}^2 \\ge gR$. Energy ' +
+    'conservation turns that speed floor into a release-height floor $h_{min}=2.5R$, ' +
+    'and the same Newton\'s 2nd law at the bottom gives the felt $g$-force $1 + 2h/R$.',
   g: 9.8, mass: 1, mu: 0, drag: 0,
   // Start Y = the tower's default height (13 m, below h_min=15 so the loop fails
   // until the student raises it). The app seeds the builder start height + the
@@ -47,9 +47,9 @@ export const level02: Level = {
       '$m$, $h$, $R$, and $g$.',
     givens: [
       // Default 13 m: above 2R=12 (so the cart reaches the loop top with real
-      // speed and part (c) stays finite) but below h_min=15, so the loop fails
-      // until the student derives h_min and raises the tower. Range floor 12 m
-      // keeps h >= 2R for the whole R what-if range [4,6] (2R <= 12).
+      // speed) but below h_min=15, so the loop fails until the student derives
+      // h_min and raises the tower. Range floor 12 m keeps h >= 2R across the R
+      // what-if range [4,6] (2R <= 12).
       { sym: 'h', label: 'tower height (release height)', unit: 'm', value: 13, range: [12, 22], editable: true, variable: true },
       { sym: 'R', label: 'loop radius', unit: 'm', value: 6, range: [4, 6], editable: true },
       { sym: 'm', label: 'cart mass', unit: 'kg', value: 1, range: [0.5, 2], editable: false },
@@ -63,33 +63,25 @@ export const level02: Level = {
         correct: 3,
         solution: 'The net force is gravity (down, $mg$) plus the normal force (horizontal toward center at B). Their sum has a downward component and a centripetal component, so $\\vec a$ points down and toward the center.' },
       { id: 'b', kind: 'symbolic', points: 4,
-        prompt: 'At point C (top of the loop), the track can only push ($N\\ge0$). Derive the minimum speed $v_{top}$ at C for the cart to keep contact.',
+        prompt: 'At point C (the top of the loop), the track can only push the cart ($N \\ge 0$). Derive an expression for the minimum speed $v_{top}$ at C for the cart to maintain contact with the track. Express in terms of $g$ and $R$.',
         canonical: (e) => Math.sqrt(e.g! * e.R!), sampleHint: 'in terms of g, R',
-        solution: 'Radially inward at C: $N + mg = m\\,v_{top}^2/R$. Contact requires $N\\ge0$, so $m\\,v_{top}^2/R \\ge mg$, giving $v_{top}^2 \\ge gR$. The minimum (with $N=0$) is $v_{top}=\\sqrt{gR}$.' },
-      { id: 'c', kind: 'symbolic', points: 3,
-        prompt: 'Derive $v_{top}$ from release at height $h$ to point C (height $2R$) in terms of $h$, $R$, $g$.',
-        canonical: (e) => Math.sqrt(2 * e.g! * (e.h! - 2 * e.R!)), sampleHint: 'in terms of g, h, R',
-        solution: 'No friction: $mgh = mg(2R) + \\tfrac12 m\\,v_{top}^2$. Solve: $v_{top}^2 = 2g(h-2R)$, so $v_{top}=\\sqrt{2g(h-2R)}$.' },
-      { id: 'd', kind: 'symbolic', points: 4,
-        prompt: 'Derive the minimum release height $h_{min}$ in terms of $R$.',
+        solution: 'At C, both $\\vec N$ and gravity point inward (down toward the center): $N + mg = m v_{top}^2 / R$. Contact requires $N \\ge 0$, so $m v_{top}^2 / R \\ge mg$, giving $v_{top}^2 \\ge gR$. The minimum is $v_{top} = \\sqrt{gR}$.' },
+      { id: 'c', kind: 'symbolic', points: 4,
+        prompt: 'Derive an expression for the minimum release height $h_{min}$ such that the cart just maintains contact at the top of the loop. Express in terms of $R$.',
         canonical: (e) => 2.5 * e.R!, sampleHint: 'in terms of R',
-        solution: 'Set $2g(h_{min}-2R) = gR$. The $g$ cancels: $h_{min}-2R = R/2$, so $h_{min} = \\tfrac52 R = 2.5R$.' },
-      { id: 'e', kind: 'symbolic', points: 3,
-        prompt: 'Derive the entry speed $v_{entry}$ as the cart enters the loop at the bottom, in terms of $h$ and $g$.',
+        solution: 'Energy from $h$ to the top (height $2R$): $mgh = mg(2R) + \\tfrac12 m v_{top}^2$, so $v_{top}^2 = 2g(h - 2R)$. Combining with (b) at the minimum: $2g(h_{min} - 2R) = gR$, so $h_{min} = 2.5R$.' },
+      { id: 'd', kind: 'symbolic', points: 3,
+        prompt: 'Derive an expression for the cart\'s speed $v_{entry}$ as it enters the loop at the bottom. Express in terms of $g$ and $h$.',
         canonical: (e) => Math.sqrt(2 * e.g! * e.h!), sampleHint: 'in terms of g, h',
-        solution: 'From rest at height $h$ to the loop bottom: $mgh = \\tfrac12 m\\,v_{entry}^2$, so $v_{entry}=\\sqrt{2gh}$.' },
-      { id: 'f', kind: 'symbolic', points: 4,
-        prompt: 'Derive the g-force the rider feels at the loop bottom, $N/(mg)$, in terms of $h$ and $R$.',
-        canonical: (e) => 1 + 2 * e.h! / e.R!, sampleHint: 'in terms of h, R',
-        solution: 'At the bottom (center up): $N - mg = m\\,v_{entry}^2/R$, so $N = mg + m\\,v_{entry}^2/R$. With $v_{entry}^2 = 2gh$: $N = mg(1 + 2h/R)$, so the felt g-force is $N/(mg) = 1 + 2h/R$.' },
-      { id: 'g', kind: 'numeric', points: 2, unit: 'm', tolerance: 0.3,
-        prompt: 'Calculate the minimum release height $h_{min}$ for this level\'s loop radius $R$ — the value to set the tower to.',
-        canonical: (e) => 2.5 * e.R!,
-        solution: 'For $R=6$ m: $h_{min}=2.5R = 15$ m. Raise the tower to at least 15 m.' },
+        solution: 'Energy from rest at height $h$ to the loop bottom: $mgh = \\tfrac12 m v_{entry}^2$, so $v_{entry} = \\sqrt{2gh}$.' },
+      { id: 'e', kind: 'numeric', points: 4, unit: '', tolerance: 0.05,
+        prompt: 'Derive an expression for the ratio $N/(mg)$ of the normal force on the rider to the rider\'s weight at the loop bottom, in terms of $h$ and $R$. Calculate the numerical value of $N/(mg)$ when $h = h_{min}$ for this level\'s $R$.',
+        canonical: (e) => 6,
+        solution: 'At the bottom: $N - mg = m v_{entry}^2 / R = m(2gh)/R$, so $N/(mg) = 1 + 2h/R$. At $h = h_{min} = 2.5R$: $N/(mg) = 1 + 2(2.5R)/R = 6$.' },
     ],
-    // Confirm energy conservation: the loop-entry speed measured at the 'entry'
-    // gate must match sqrt(2 g h) (part e) for the tower's actual height.
-    confirm: { partId: 'e', measure: 'speed-at-gate', gateId: 'entry',
+    // Confirm: the loop-entry speed measured at the 'entry' gate matches part (d)
+    // for the tower's actual height.
+    confirm: { partId: 'd', measure: 'speed-at-gate', gateId: 'entry',
       canonical: (e) => Math.sqrt(2 * e.g! * e.h!), tolerance: 0.8 },
   },
   givenDrives: { R: { pieceKind: 'precise-loop', param: 'radius' } },
@@ -121,8 +113,8 @@ export const level02: Level = {
   // these just make building POSSIBLE around them.
   palette: ['straight', 'curve', 'hill'],
   hint:
-    'Part (d) gives $h_{min}=2.5R$ and part (g) the number: 15 m for $R=6$. Drag ' +
-    'the launch tower to at least that — the loop won\'t complete below it. Going ' +
-    'much higher makes the loop-bottom g-force ($1+2h/R$) climb fast, so aim just ' +
+    'Part (c) gives $h_{min} = 2.5R$ — for $R = 6$ m that\'s 15 m. Drag the launch ' +
+    'tower to at least that; the loop won\'t complete below it. Going much higher ' +
+    'makes the loop-bottom g-force $1 + 2h/R$ (part e) climb fast, so aim just ' +
     'above $h_{min}$.',
 };

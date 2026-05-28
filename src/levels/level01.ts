@@ -21,9 +21,9 @@ export const level01: Level = {
   id: 1,
   title: 'The Launch Gap',
   concept:
-    'Projectile motion: horizontal and vertical kinematics are independent. The ' +
-    'cart only earns its launch speed by falling, so the gap $D$ it can clear and ' +
-    'the lip height $H$ are locked together by one relationship.',
+    'Projectile motion: integrate $a_y = -g$ twice to get $y(t)$, then combine ' +
+    'with the constraint that the cart earns $v_0$ by falling to derive $D(H)$. ' +
+    'A single $dD/dH = 0$ pins the optimal lip height — classic AP-C optimization.',
   g: 9.8, mass: 1, mu: 0, drag: 0,
   start: { pos: [0, 26, 0], heading: [1, 0, 0], v0: 0 },
   // Catch pad radius (visual). Mirrors the launch-ramp's catchRadius so what the
@@ -34,9 +34,10 @@ export const level01: Level = {
     scenario:
       'The cart is released from rest at the top of the track, a height $y_0$ above ' +
       'the floor. It runs down (no friction) and leaves a horizontal launch lip a ' +
-      'height $H$ above the floor, then flies as a projectile to a pad a horizontal ' +
-      'distance $D$ from the lip. You decide where the track ends, so $H$ and $D$ are ' +
-      'yours to choose. Express answers in terms of $y_0$, $H$, $D$, and $g$.',
+      'height $H$ above the floor, then flies as a projectile to a pad on the floor ' +
+      'a horizontal distance $D$ from the lip. You decide where the track ends, so ' +
+      '$H$ and $D$ are yours to choose. Express answers in terms of $y_0$, $H$, $D$, ' +
+      'and $g$.',
     givens: [
       { sym: 'H', label: 'lip height — you set this', unit: 'm', value: 13, range: [4, 16], editable: false, variable: true },
       { sym: 'D', label: 'gap, lip to pad — you set this', unit: 'm', value: 26, range: [12, 30], editable: false, variable: true },
@@ -46,21 +47,25 @@ export const level01: Level = {
     freeVar: 'H',
     parts: [
       { id: 'a', kind: 'symbolic', points: 3,
-        prompt: 'Find the time of flight $t$ from the launch lip down to the pad.',
+        prompt: 'Derive an expression for the time of flight $t$ from the launch lip down to the pad. Express in terms of $H$ and $g$.',
         canonical: (e) => Math.sqrt(2 * e.H! / e.g!), sampleHint: 'in terms of H, g',
-        solution: 'Vertical, released horizontally at the lip: $H=\\tfrac12 g t^2 \\Rightarrow t=\\sqrt{2H/g}$.' },
+        solution: 'Integrating $\\dot v_y = -g$ from rest gives $v_y(t) = -gt$. Integrating again from $y(0) = H$ gives $y(t) = H - \\tfrac12 gt^2$. Set $y = 0$: $t = \\sqrt{2H/g}$.' },
       { id: 'b', kind: 'symbolic', points: 3,
-        prompt: 'What launch speed $v_0$ would the cart NEED to cover the horizontal gap $D$ in that time?',
+        prompt: 'Derive an expression for the launch speed $v_0$ the cart would NEED to cover the horizontal gap $D$ in the time of flight from (a). Express in terms of $D$, $H$, $g$.',
         canonical: (e) => e.D! * Math.sqrt(e.g! / (2 * e.H!)), sampleHint: 'in terms of D, H, g',
-        solution: 'Horizontal at constant speed: $D = v_0 t \\Rightarrow v_0 = D/t = D\\sqrt{g/(2H)}$.' },
+        solution: 'Horizontal motion is constant-velocity: $D = v_0 t$, so $v_0 = D/t = D\\sqrt{g/(2H)}$.' },
       { id: 'c', kind: 'symbolic', points: 3,
-        prompt: 'The cart earns its speed by falling. Released from rest at $y_0$ and reaching the lip at $H$, what launch speed $v_0$ does it actually HAVE?',
+        prompt: 'The cart earns its speed by falling from rest at $y_0$ to the lip at $H$. Derive an expression for the launch speed $v_0$ the cart actually HAS. Express in terms of $g$, $y_0$, $H$.',
         canonical: (e) => Math.sqrt(2 * e.g! * (e.y0! - e.H!)), sampleHint: 'in terms of g, y0, H',
-        solution: 'Energy over the drop $y_0-H$: $\\tfrac12 v_0^2 = g(y_0-H) \\Rightarrow v_0=\\sqrt{2g(y_0-H)}$.' },
-      { id: 'd', kind: 'symbolic', points: 5,
-        prompt: 'For a successful landing, what relationship must the gap $D$ satisfy? Give $D$ in terms of $H$ and $y_0$.',
-        canonical: (e) => 2 * Math.sqrt(e.H! * (e.y0! - e.H!)), sampleHint: 'D in terms of H, y0',
-        solution: 'Set $D\\sqrt{g/(2H)}=\\sqrt{2g(y_0-H)}$, square, and the $g$ cancels: $D^2 = 4H(y_0-H) \\Rightarrow D = 2\\sqrt{H(y_0-H)}$.' },
+        solution: 'Energy conservation over the drop $y_0 - H$: $\\tfrac12 v_0^2 = g(y_0 - H)$, so $v_0 = \\sqrt{2g(y_0 - H)}$.' },
+      { id: 'd', kind: 'symbolic', points: 4,
+        prompt: 'Derive an expression for the relationship between $D$ and $H$ for a successful landing. Express $D$ in terms of $H$ and $y_0$.',
+        canonical: (e) => 2 * Math.sqrt(e.H! * (e.y0! - e.H!)), sampleHint: 'in terms of H, y0',
+        solution: 'Set the speed (b) requires equal to the speed (c) provides: $D\\sqrt{g/(2H)} = \\sqrt{2g(y_0 - H)}$. Square, the $g$ cancels: $D^2 = 4H(y_0 - H)$, so $D = 2\\sqrt{H(y_0 - H)}$.' },
+      { id: 'e', kind: 'numeric', points: 4, unit: 'm', tolerance: 0.5,
+        prompt: 'Determine the lip height $H^\\ast$ that maximizes the reachable gap. Calculate the numerical value for this level\'s $y_0 = 26$ m.',
+        canonical: (e) => e.y0! / 2,
+        solution: '$\\dfrac{dD}{dH} = \\dfrac{y_0 - 2H}{\\sqrt{H(y_0 - H)}}$. Setting this to zero gives $H^\\ast = y_0/2$. The endpoints $H = 0$ and $H = y_0$ both give $D = 0$, so this interior critical point is a maximum. For $y_0 = 26$ m: $H^\\ast = 13$ m, and the maximum reachable gap is $D^\\ast = 2\\sqrt{(y_0/2)(y_0/2)} = y_0 = 26$ m.' },
     ],
   },
   fixedPost: [
@@ -80,8 +85,7 @@ export const level01: Level = {
   palette: ['straight', 'slope', 'hill', 'dip', 'curve'],
   hint:
     'Pick a lip height $H$, then make the lip sit $D = 2\\sqrt{H(y_0-H)}$ from the ' +
-    'pad (your part-d relationship). Build a Slope down to that height, then a ' +
-    'Straight to set the distance — the launch ramp is fixed at the end. Tip: ' +
-    '$D$ is largest at $H = y_0/2 = 13$ m. Add an airtime hill on the way down ' +
-    'for some airtime.',
+    'pad (your part-d relationship). Part (e) proves $D$ is largest at $H = y_0/2 ' +
+    '= 13$ m. Build a Slope down to that height, then a Straight to set the ' +
+    'distance — the launch ramp is fixed at the end.',
 };

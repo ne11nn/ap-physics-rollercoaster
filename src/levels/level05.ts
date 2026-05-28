@@ -20,8 +20,8 @@ export const level05: Level = {
   concept:
     'Quadratic drag $F = b V^2$ grows with the square of speed, so down a slope ' +
     'the cart settles to a terminal speed where $m g s = b\\,v_{term}^2$. ' +
-    'Integrating $m\\,v\\,dv/dx = m g s - b v^2$ shows it only closes on that speed ' +
-    'over a long descent — set the steepness and watch the speed flatten.',
+    'Separating $m\\,v\\,dv/dx = mgs - bv^2$ with $u = v^2$ shows the approach ' +
+    'is exponential: $v^2(x) = v_{term}^2(1 - e^{-x/L})$ with $L = m/(2b)$.',
   g: 9.8, mass: 1, mu: 0, drag: 0.05,
   // Start Y = the descent drop for the default steepness (s=0.5 over run 40 →
   // drop ≈ 23 m). The app seeds it from the `s` given on load.
@@ -34,9 +34,9 @@ export const level05: Level = {
     scenario:
       'A cart of mass $m$ descends from rest down a long, constant slope of ' +
       'steepness $\\sin\\theta = s$ against a quadratic drag force $F = b V^2$ that ' +
-      'opposes its motion. You set the steepness $s$. Take $x$ as distance along ' +
-      'the slope from release. Express algebraic answers in terms of $b$, $V$, $m$, ' +
-      '$g$, $s$, $x$, and $v_{target}$ as needed.',
+      'opposes its motion ($V$ is the instantaneous speed). You set the steepness ' +
+      '$s$. Take $x$ as distance along the slope from release. Express algebraic ' +
+      'answers in terms of $b$, $V$, $m$, $g$, $s$, and $x$ as needed.',
     givens: [
       { sym: 's', label: 'slope steepness sin θ', unit: '', value: 0.5, range: [0.15, 0.5], editable: true, variable: true },
       { sym: 'b', label: 'drag coefficient', unit: 'N·s²/m²', value: 0.05, range: [0.03, 0.1], editable: true },
@@ -54,29 +54,25 @@ export const level05: Level = {
     freeVar: 's',
     parts: [
       { id: 'a', kind: 'symbolic', points: 3,
-        prompt: 'At an instant when the cart moves at speed $V$, derive the magnitude of the deceleration $a_{drag}$ that drag alone produces.',
+        prompt: 'At an instant when the cart moves at speed $V$, derive an expression for the magnitude of the deceleration $a_{drag}$ that drag alone produces. Express in terms of $b$, $V$, $m$.',
         canonical: (e) => (e.b! * e.V! * e.V!) / e.m!, sampleHint: 'in terms of b, V, m',
-        solution: 'Newton along the track, drag only: $a_{drag} = F/m = b V^2 / m$.' },
+        solution: 'Newton along the track, drag only: $a_{drag} = F/m = bV^2/m$.' },
       { id: 'b', kind: 'symbolic', points: 4,
-        prompt: 'Derive the terminal speed $v_{term}$ at which the cart stops accelerating, in terms of $m$, $g$, $s$, and $b$.',
+        prompt: 'Derive an expression for the terminal speed $v_{term}$ on the slope. Express in terms of $m$, $g$, $s$, $b$.',
         canonical: (e) => Math.sqrt((e.m! * e.g! * e.s!) / e.b!), sampleHint: 'in terms of m, g, s, b',
-        solution: 'Set $dv/dt = 0$: $m g s = b v_{term}^2 \\Rightarrow v_{term} = \\sqrt{m g s / b}$.' },
+        solution: 'Newton along the slope: $m\\,dv/dt = mgs - bv^2$. At terminal speed the cart no longer accelerates, so $mgs = b v_{term}^2$, giving $v_{term} = \\sqrt{mgs/b}$.' },
       { id: 'c', kind: 'symbolic', points: 5,
-        prompt: 'Show that $v^2 = v_{term}^2\\left(1 - e^{-x/L}\\right)$ along the descent and derive the characteristic length $L$ in terms of $m$ and $b$.',
+        prompt: 'Show that $v^2(x) = v_{term}^2(1 - e^{-x/L})$ along the descent, where $L$ is a characteristic length. Derive an expression for $L$ in terms of $m$ and $b$.',
         canonical: (e) => e.m! / (2 * e.b!), sampleHint: 'in terms of m, b',
-        solution: 'With $a = v\\,dv/dx$: $m v\\,dv/dx = b(v_{term}^2 - v^2)$. Let $u=v^2$: $\\tfrac{m}{2}\\,du/dx = b(v_{term}^2 - u)$. Integrating from rest: $\\ln\\frac{v_{term}^2}{v_{term}^2 - u} = \\frac{2b}{m}x$, i.e. $v^2 = v_{term}^2(1 - e^{-2bx/m})$. Matching $e^{-x/L}=e^{-2bx/m}$ gives $L = m/(2b)$.' },
+        solution: 'Use $dv/dt = v\\,dv/dx$ in Newton\'s 2nd law: $mv\\,dv/dx = b(v_{term}^2 - v^2)$. Let $u = v^2$ so $du = 2v\\,dv$: $\\tfrac{m}{2}\\,du/dx = b(v_{term}^2 - u)$. Separating: $\\dfrac{du}{v_{term}^2 - u} = \\dfrac{2b}{m}\\,dx$. Integrating from $u(0) = 0$ gives $u = v_{term}^2(1 - e^{-2bx/m})$. Matching $e^{-x/L} = e^{-2bx/m}$ gives $L = m/(2b)$.' },
       { id: 'd', kind: 'numeric', points: 3, unit: 'm/s', tolerance: 0.5,
         prompt: 'Calculate the terminal speed $v_{term}$ for this level\'s values.',
         canonical: (e) => Math.sqrt((e.m! * e.g! * e.s!) / e.b!),
-        solution: 'Plug in: $v_{term} = \\sqrt{m g s / b} = \\sqrt{(1)(9.8)(0.5)/0.05} \\approx 9.90$ m/s.' },
-      { id: 'e', kind: 'numeric', points: 4, unit: 'm', tolerance: 1.5,
-        prompt: 'Calculate the slope length needed to reach $99\\%$ of $v_{term}$. (The descent is built at least this long.)',
-        canonical: (e) => (e.m! / (2 * e.b!)) * Math.log(1 / (1 - 0.99 * 0.99)),
-        solution: 'Set $0.99^2 = 1 - e^{-2bx/m}$: $e^{-2bx/m} = 0.0199$, so $x = \\frac{m}{2b}\\ln\\frac{1}{0.0199} = L(3.92) \\approx 39.2$ m.' },
-      { id: 'f', kind: 'symbolic', points: 3,
-        prompt: 'The arrival check at the foot of the descent requires the cart to reach the goal at $v_{target} = 7.0$ m/s. Since the descent is long enough for the cart to settle to its terminal speed, derive the slope steepness $s$ that makes $v_{term} = v_{target}$, in terms of $v_{target}$, $b$, $m$, and $g$.',
+        solution: 'Plug in: $v_{term} = \\sqrt{mgs/b} = \\sqrt{(1)(9.8)(0.5)/0.05} \\approx 9.90$ m/s.' },
+      { id: 'e', kind: 'symbolic', points: 3,
+        prompt: 'The speed gate at the descent base requires a terminal speed of $v_{target} = 7.0$ m/s. Derive an expression for the slope steepness $s$ that produces this, in terms of $v_{target}$, $b$, $m$, $g$.',
         canonical: (e) => (e.v_target! * e.v_target! * e.b!) / (e.m! * e.g!), sampleHint: 'in terms of v_target, b, m, g',
-        solution: 'Set $v_{term} = v_{target}$ and rearrange (b): $v_{target}^2 = mgs/b \\Rightarrow s = b\\,v_{target}^2/(mg) = 0.05\\cdot49/(1\\cdot9.8) = 0.25$.' },
+        solution: 'Solving (b) for $s$: $v_{term}^2 = mgs/b \\Rightarrow s = b\\,v_{target}^2/(mg) = (0.05)(49)/(1 \\cdot 9.8) = 0.25$.' },
     ],
     // Confirm terminal velocity: the cart settles toward v_term over the long
     // descent. Back-compute actual s from the measured release height (h) so the
@@ -99,14 +95,15 @@ export const level05: Level = {
   requirements: [
     { kind: 'frq-solved' },
     // The cart must arrive at v_target = 7.0 m/s (± 0.6 to account for track
-    // curvature at the foot), binding the student to set the s from part (f).
+    // curvature at the foot), binding the student to set s from part (e).
     { kind: 'final-velocity', target: 7.0, tolerance: 0.6 },
     { kind: 'reach-goal' },
   ],
   palette: ['straight', 'curve'],
   hint:
-    'From (d), $v_{term} = \\sqrt{mgs/b} \\approx 9.9$ m/s at the default steepness — ' +
-    'the speed the confirm checks. Watch the live Speed readout flatten as drag and ' +
-    'gravity balance. Steeper $s$ raises $v_{term}$; the descent is already long ' +
-    'enough (part e ≈ 39 m) for the cart to settle.',
+    'From (b), $v_{term} = \\sqrt{mgs/b} \\approx 9.9$ m/s at the default steepness — ' +
+    'higher than $v_{target} = 7.0$ m/s, so part (e) gives the lower steepness $s$ ' +
+    'that produces the gate speed. Watch the live Speed readout flatten as drag and ' +
+    'gravity balance; the descent is long enough for the cart to settle within a ' +
+    'few characteristic lengths $L = m/(2b)$.',
 };

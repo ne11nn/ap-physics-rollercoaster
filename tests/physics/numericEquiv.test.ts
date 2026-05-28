@@ -163,6 +163,86 @@ describe('implicit multiplication — adjacent atoms multiply', () => {
     expect(exprToLatex('2H', ['H'])).toBe('2 \\cdot H');
     expect(exprToLatex('mgh', ['m', 'g', 'h'])).toBe('m \\cdot g \\cdot h');
   });
+});
+
+describe('AP-C math functions — exp, ln, log, tan, inverse trig, hyperbolic', () => {
+  it('evaluates exp and ln correctly (inverses on positives)', () => {
+    expect(parseExpr('exp(0)', [])({})).toBeCloseTo(1, 12);
+    expect(parseExpr('exp(1)', [])({})).toBeCloseTo(Math.E, 12);
+    expect(parseExpr('ln(e)', [])({})).toBeCloseTo(1, 12);
+    expect(parseExpr('ln(exp(3))', [])({})).toBeCloseTo(3, 12);
+    expect(parseExpr('exp(ln(7))', [])({})).toBeCloseTo(7, 12);
+  });
+
+  it('evaluates log (base 10)', () => {
+    expect(parseExpr('log(10)', [])({})).toBeCloseTo(1, 12);
+    expect(parseExpr('log(1000)', [])({})).toBeCloseTo(3, 12);
+    expect(parseExpr('log(1)', [])({})).toBeCloseTo(0, 12);
+  });
+
+  it('evaluates tan and the inverse trig functions', () => {
+    expect(parseExpr('tan(0)', [])({})).toBeCloseTo(0, 12);
+    expect(parseExpr('tan(pi/4)', [])({})).toBeCloseTo(1, 12);
+    expect(parseExpr('atan(1)', [])({})).toBeCloseTo(Math.PI / 4, 12);
+    expect(parseExpr('asin(1)', [])({})).toBeCloseTo(Math.PI / 2, 12);
+    expect(parseExpr('acos(0)', [])({})).toBeCloseTo(Math.PI / 2, 12);
+  });
+
+  it('evaluates hyperbolic trig and inverses', () => {
+    expect(parseExpr('sinh(0)', [])({})).toBeCloseTo(0, 12);
+    expect(parseExpr('cosh(0)', [])({})).toBeCloseTo(1, 12);
+    expect(parseExpr('tanh(0)', [])({})).toBeCloseTo(0, 12);
+    // tanh(atanh(0.5)) round-trip
+    expect(parseExpr('tanh(atanh(0.5))', [])({})).toBeCloseTo(0.5, 12);
+    expect(parseExpr('sinh(asinh(0.7))', [])({})).toBeCloseTo(0.7, 12);
+    expect(parseExpr('cosh(acosh(2))', [])({})).toBeCloseTo(2, 12);
+  });
+
+  it('grades AP-C answers as equivalent across rearrangements', () => {
+    // L5 part d: x_0.9 = (m/(2b)) * ln(1/0.19)
+    expect(
+      equivalent(
+        '(m/(2*b)) * ln(1/0.19)',
+        (e) => (e.m! / (2 * e.b!)) * Math.log(1 / 0.19),
+        { m: [0.5, 2], b: [0.05, 0.3] },
+      ),
+    ).toBe(true);
+    expect(
+      equivalent(
+        'm*ln(1/0.19)/(2*b)',
+        (e) => (e.m! / (2 * e.b!)) * Math.log(1 / 0.19),
+        { m: [0.5, 2], b: [0.05, 0.3] },
+      ),
+    ).toBe(true);
+    // L5 part f: v(t) = v_term * tanh(g sin(theta) t / v_term)
+    expect(
+      equivalent(
+        'v_term * tanh(g * sin(theta) * t / v_term)',
+        (e) => e.v_term! * Math.tanh((e.g! * Math.sin(e.theta!) * e.t!) / e.v_term!),
+        { v_term: [5, 30], g: [9, 10], theta: [0.1, 1.2], t: [0.1, 5] },
+      ),
+    ).toBe(true);
+    // L1 (e) shape: atan(v0 / sqrt(v0^2 + 2*g*y0))
+    expect(
+      equivalent(
+        'atan(v0 / sqrt(v0^2 + 2*g*y0))',
+        (e) => Math.atan(e.v0! / Math.sqrt(e.v0! * e.v0! + 2 * e.g! * e.y0!)),
+        { v0: [5, 25], g: [9, 10], y0: [3, 12] },
+      ),
+    ).toBe(true);
+  });
+
+  it('renders new functions cleanly in the LaTeX preview', () => {
+    expect(exprToLatex('exp(x)', ['x'])).toBe('e^{x}');
+    expect(exprToLatex('ln(x)', ['x'])).toBe('\\ln\\!\\left(x\\right)');
+    expect(exprToLatex('log(x)', ['x'])).toBe('\\log\\!\\left(x\\right)');
+    expect(exprToLatex('atan(x)', ['x'])).toBe('\\arctan\\!\\left(x\\right)');
+    expect(exprToLatex('asin(x)', ['x'])).toBe('\\arcsin\\!\\left(x\\right)');
+    expect(exprToLatex('acos(x)', ['x'])).toBe('\\arccos\\!\\left(x\\right)');
+    expect(exprToLatex('tan(x)', ['x'])).toBe('\\tan\\!\\left(x\\right)');
+    expect(exprToLatex('tanh(x)', ['x'])).toBe('\\tanh\\!\\left(x\\right)');
+    expect(exprToLatex('atanh(x)', ['x'])).toBe('\\operatorname{artanh}\\!\\left(x\\right)');
+  });
 
   it('accepts the actual level answers typed without explicit * signs', () => {
     // L1 (a): t = sqrt(2H/g)

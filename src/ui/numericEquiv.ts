@@ -13,7 +13,14 @@ interface Token {
   num?: number;
 }
 
-const FUNCS = new Set(['sqrt', 'sin', 'cos', 'abs']);
+const FUNCS = new Set([
+  'sqrt', 'abs',
+  'sin', 'cos', 'tan',
+  'asin', 'acos', 'atan',
+  'sinh', 'cosh', 'tanh',
+  'asinh', 'acosh', 'atanh',
+  'exp', 'ln', 'log',
+]);
 const CONSTS: Record<string, number> = { pi: Math.PI, e: Math.E };
 
 // Binary operator metadata: precedence and associativity.
@@ -339,14 +346,23 @@ function validateRPN(rpn: Token[]): void {
 
 function applyFunc(name: string, x: number): number {
   switch (name) {
-    case 'sqrt':
-      return Math.sqrt(x);
-    case 'sin':
-      return Math.sin(x);
-    case 'cos':
-      return Math.cos(x);
-    case 'abs':
-      return Math.abs(x);
+    case 'sqrt': return Math.sqrt(x);
+    case 'abs':  return Math.abs(x);
+    case 'sin':  return Math.sin(x);
+    case 'cos':  return Math.cos(x);
+    case 'tan':  return Math.tan(x);
+    case 'asin': return Math.asin(x);
+    case 'acos': return Math.acos(x);
+    case 'atan': return Math.atan(x);
+    case 'sinh': return Math.sinh(x);
+    case 'cosh': return Math.cosh(x);
+    case 'tanh': return Math.tanh(x);
+    case 'asinh': return Math.asinh(x);
+    case 'acosh': return Math.acosh(x);
+    case 'atanh': return Math.atanh(x);
+    case 'exp':  return Math.exp(x);
+    case 'ln':   return Math.log(x);
+    case 'log':  return Math.log10(x);
     default:
       throw new Error(`Unknown function: ${name}`);
   }
@@ -492,7 +508,16 @@ function rpnToLatex(rpn: Token[]): string {
       let tex: string;
       if (t.value === 'sqrt') tex = `\\sqrt{${a.tex}}`;
       else if (t.value === 'abs') tex = `\\left|${a.tex}\\right|`;
-      else tex = `\\${t.value}\\!\\left(${a.tex}\\right)`; // sin, cos
+      else if (t.value === 'exp') tex = `e^{${a.tex}}`;
+      else if (t.value === 'ln') tex = `\\ln\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'log') tex = `\\log\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'asin') tex = `\\arcsin\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'acos') tex = `\\arccos\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'atan') tex = `\\arctan\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'asinh') tex = `\\operatorname{arsinh}\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'acosh') tex = `\\operatorname{arcosh}\\!\\left(${a.tex}\\right)`;
+      else if (t.value === 'atanh') tex = `\\operatorname{artanh}\\!\\left(${a.tex}\\right)`;
+      else tex = `\\${t.value}\\!\\left(${a.tex}\\right)`; // sin, cos, tan, sinh, cosh, tanh
       st.push({ tex, prec: PREC_ATOM });
       continue;
     }
