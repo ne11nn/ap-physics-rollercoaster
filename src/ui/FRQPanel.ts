@@ -1,5 +1,5 @@
 import type { FRQ, FRQPart, Given } from '../levels/frq';
-import { checkPart, givensEnv } from '../levels/frq';
+import { checkPart, decimalsForStep, givensEnv, sliderStep } from '../levels/frq';
 import { renderMixed, tex } from './tex';
 import { exprToLatex } from './numericEquiv';
 import type { BuildTarget, BuildCtx } from '../levels/buildTargets';
@@ -294,8 +294,9 @@ export class FRQPanel {
       const primaryKnob = g.editable && !!g.variable;
       const showSlider = primaryKnob || (this.exploreOn && g.editable);
       if (showSlider) {
+        const dp = givenDecimals(g);
         const showVal = (): void => {
-          val.textContent = fmtVal(g.value, g.unit);
+          val.textContent = fmtVal(g.value, g.unit, dp);
         };
         showVal();
         if (primaryKnob) {
@@ -324,7 +325,7 @@ export class FRQPanel {
         val.classList.add('rc-frq__givenval--set');
         val.textContent = 'you set';
       } else {
-        val.textContent = fmtVal(g.value, g.unit);
+        val.textContent = fmtVal(g.value, g.unit, givenDecimals(g));
       }
 
       this.givensHost.append(row);
@@ -651,7 +652,7 @@ export class FRQPanel {
     if (row) {
       const valEl = row.querySelector<HTMLElement>('.rc-frq__givenval');
       if (valEl && !valEl.classList.contains('rc-frq__givenval--set'))
-        valEl.textContent = fmtVal(g.value, g.unit);
+        valEl.textContent = fmtVal(g.value, g.unit, givenDecimals(g));
       const slider = row.querySelector<HTMLInputElement>('.rc-frq__slider');
       if (slider) slider.value = String(g.value);
     }
@@ -737,34 +738,26 @@ export class FRQPanel {
 
 }
 
-function round(x: number): string {
-  return (Math.round(x * 100) / 100).toString();
+function round(x: number, decimals = 2): string {
+  const m = Math.pow(10, decimals);
+  return (Math.round(x * m) / m).toString();
 }
 
 // A given's value as plain mono text ("26 m", "9.8 m/s²") — not KaTeX. Keeps the
 // numbers in JetBrains Mono (scheme B), consistent with the Physics Lab readouts,
 // instead of pulling in the serif math font for a simple value. Caret exponents
-// in the unit become real superscripts.
-function fmtVal(value: number, unit: string): string {
+// in the unit become real superscripts. `decimals` is normally derived from the
+// given's sliderStep (decimalsForStep) so the display preserves the step's
+// information — e.g. step 0.005 needs 3 dp so 0.275 doesn't render as "0.28".
+function fmtVal(value: number, unit: string, decimals = 2): string {
   const u = unit.replace(/\^2/g, '²').replace(/\^3/g, '³');
-  return u ? `${round(value)} ${u}` : round(value);
+  return u ? `${round(value, decimals)} ${u}` : round(value, decimals);
 }
 
-// A clean slider step for a given's range, so the thumb lands on tidy values
-// AND on the value the FRQ derives the student to set. Step 0.5 was snapping
-// L3's derived h = 8.10 to 8.5 (which gives v_exit = 10.38, outside the
-// speed-gate tolerance of 10.0 ± 0.3) — the student would derive the right
-// answer and STILL lose. Bumped medium spans to step 0.1 so any FRQ-derived
-// number with 1-decimal precision actually lands on the slider. Very small
-// spans (spring compression x ∈ [0.1, 0.8]) get 0.005 because the spring
-// constant amplifies x → v dramatically (Δv = Δx·√(k/m) ≈ 28·Δx for k=800):
-// step 0.01 maps to Δv ≈ 0.28 m/s, almost the entire gate tolerance, so the
-// slider would lock to a single winning position. 0.005 cuts that in half.
-function sliderStep(range: [number, number]): number {
-  const span = range[1] - range[0];
-  if (span <= 1) return 0.005;
-  if (span <= 30) return 0.1;
-  return 0.5;
+// Decimals appropriate for a given's slider step. Shared with DragHandles via
+// `decimalsForStep` so the panel and the 3D gizmo agree on display precision.
+function givenDecimals(g: Given): number {
+  return decimalsForStep(sliderStep(g.range));
 }
 
 // Strip the redundant "— you set this…" suffix from a design-variable's label.

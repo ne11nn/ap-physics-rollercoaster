@@ -59,6 +59,35 @@ export interface FRQ {
   confirm?: ConfirmSpec;
 }
 
+// The single source of truth for how a given's range maps to a slider/drag
+// step. EVERY UI surface that lets the student modify a given — the FRQ-panel
+// slider AND the 3D drag-handle gizmo — snaps with this exact function, so a
+// value reachable on one is reachable on the other. Drift between the two has
+// burned us before: L4's drag handle used to snap at 0.05 while the panel
+// slider used 0.005, putting ZERO drag positions inside the win window.
+//
+// Very small spans (≤ 1, e.g. spring compression x ∈ [0.1, 0.8]) get 0.005
+// because high-amplification knobs (k=800 amplifies Δx → Δv ≈ 28·Δx) map step
+// 0.01 to almost the entire gate tolerance. Medium spans get 0.1 so any FRQ-
+// derived 1-decimal number lands on the slider (L3's h=8.10). Large spans get
+// 0.5 because finer granularity would feel jittery on long sliders.
+export function sliderStep(range: [number, number]): number {
+  const span = range[1] - range[0];
+  if (span <= 1) return 0.005;
+  if (span <= 30) return 0.1;
+  return 0.5;
+}
+
+// Decimal places to render a step-snapped value WITHOUT losing the step's
+// information. step 0.005 ⇒ 3 dp (so 0.275 shows as "0.275", not "0.28");
+// step 0.1 ⇒ 1 dp; step 0.5 / 1 / 5 ⇒ 0 dp. Used by FRQPanel and RideSummary.
+export function decimalsForStep(step: number): number {
+  if (step >= 1) return 0;
+  if (step >= 0.1) return 1;
+  if (step >= 0.01) return 2;
+  return 3;
+}
+
 // Concrete env { sym: value } from the givens' current values.
 export function givensEnv(givens: Given[]): Record<string, number> {
   const env: Record<string, number> = {};

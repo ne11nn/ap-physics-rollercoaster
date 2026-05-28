@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Level } from '../levels/types';
 import type { Given } from '../levels/frq';
+import { sliderStep } from '../levels/frq';
 import type { TrackBuilder } from '../builder/TrackBuilder';
 
 // 3D drag-handle gizmos for a level's primary design variable. The student
@@ -489,15 +490,6 @@ export class DragHandles {
     }
     this.refreshColor();
   };
-}
-
-// Snap step matching FRQPanel's slider step so the gizmo lands on the same
-// values the panel grades against. Mirrors FRQPanel.sliderStep.
-function sliderStep(range: [number, number]): number {
-  const span = range[1] - range[0];
-  if (span <= 1.2) return 0.05;
-  if (span <= 4) return 0.1;
-  return 0.5;
 }
 
 function disposeGroup(g: THREE.Object3D): void {

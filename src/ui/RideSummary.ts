@@ -220,11 +220,14 @@ function makeRow(label: string, value: string, extraClass = ''): HTMLDivElement 
   return row;
 }
 
-// Compact value formatter: 1 decimal for small numbers, 0 for >= 100.
+// Compact value formatter: decimals scale with magnitude so a fine-step knob
+// (spring x at 0.005 steps) renders distinguishably — 0.275 ≠ 0.280 in the
+// "Your x vs target" row. >=100 → 0 dp, >=10 → 1 dp, >=1 → 2 dp, <1 → 3 dp.
 function fmtVal(x: number): string {
   if (!Number.isFinite(x)) return '—';
   const a = Math.abs(x);
   if (a >= 100) return x.toFixed(0);
   if (a >= 10) return x.toFixed(1);
-  return x.toFixed(2);
+  if (a >= 1) return x.toFixed(2);
+  return x.toFixed(3);
 }
