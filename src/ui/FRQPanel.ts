@@ -483,15 +483,7 @@ export class FRQPanel {
       show.className = 'rc-frq__showsol';
       show.textContent = 'Show solution';
       show.addEventListener('click', () => this.showSolution(view));
-      // Dev-only shortcut: mark this part solved (filling the right answer where
-      // it is a single value) and cascade the reveal to the next part.
-      const dbg = document.createElement('button');
-      dbg.type = 'button';
-      dbg.className = 'rc-frq__debug';
-      dbg.textContent = 'Debug: solve';
-      dbg.title = 'Dev only — mark this part solved and reveal the next';
-      dbg.addEventListener('click', () => this.debugSolve(view));
-      btns.append(check, show, dbg);
+      btns.append(check, show);
 
       inner.append(btns, status, reveal);
       panelClip.append(inner);
@@ -540,18 +532,6 @@ export class FRQPanel {
     }
   }
 
-  // Dev shortcut: force a part to its solved state without grading. Reflects the
-  // answer in the field where it is a single value (choice radio, numeric value);
-  // symbolic parts just reveal the worked solution. Cascades like a real solve.
-  private debugSolve(view: PartView): void {
-    const part = view.part;
-    if (part.kind === 'choice' && part.correct !== undefined) {
-      view.choiceInputs.forEach((r, i) => (r.checked = i === part.correct));
-    } else if (part.kind === 'numeric' && part.canonical && view.input) {
-      view.input.value = round(part.canonical(givensEnv(this.givens)));
-    }
-    this.finishSolve(view, 'Solved (debug).');
-  }
 
   // Shared post-solve cascade: mark solved, reveal the worked solution, unlock
   // and slide open the next part, and report the new all-solved state. Used by a
